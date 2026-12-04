@@ -161,11 +161,18 @@ export async function rollInitiative(actor) {
   });
 }
 
+function parseRangeFt(item) {
+  const raw = item?.system?.range?.value ?? item?.system?.range ?? item?.data?.range?.value ?? item?.data?.range;
+  const val = typeof raw === 'number' ? raw : typeof raw === 'string' ? Number(raw.match(/[\d.]+/)?.[0]) : NaN;
+  return Number.isFinite(val) && val > 0 ? val : undefined;
+}
+
 /** Weapon attack: uses the single buildStrike pipeline. */
 export async function rollAttack(actor, item, attackIndex = 0) {
   if (!actor || !item) return null;
   const prepActor = getPreparedActor(actor);
   const strike = buildStrike(prepActor, item, { attackIndex });
+  const range = parseRangeFt(item);
 
   const parts = [
     { label: 'Base', value: strike.base },
@@ -184,6 +191,7 @@ export async function rollAttack(actor, item, attackIndex = 0) {
       attackIndex: num(attackIndex),
       map: strike.map,
       itemId: item.id,
+      ...(range ? { range } : {}),
       traits: strike.traits,
       breakdown: strike.breakdown,
     },
@@ -225,12 +233,13 @@ export async function rollSpellAttack(actor, { attackIndex = 0, item = null, cas
   const sd = actorData(prepActor);
   const map = multipleAttackPenalty(attackIndex, false);
   const total = num(sd.spellcasting?.attack) + map;
+  const range = parseRangeFt(item);
   return baseRoll({
     label: item?.name || 'Spell Attack',
     modifier: total,
     actor: prepActor,
     rollType: 'spellAttack',
-    extraMeta: { rollType: 'spellAttack', attackerId: actor?.id, itemId: item?.id, castRank, attackIndex: num(attackIndex), map },
+    extraMeta: { rollType: 'spellAttack', attackerId: actor?.id, itemId: item?.id, ...(range ? { range } : {}), castRank, attackIndex: num(attackIndex), map },
   });
 }
 

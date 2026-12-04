@@ -21,6 +21,7 @@ import { Pf2eItemSheet } from './scripts/item-sheet.mjs';
 import { Pf2eCompendiumBrowser } from './scripts/compendium-browser.mjs';
 import { Pf2eGmToolsDialog } from './scripts/gm-tools-sheet.mjs';
 import { registerChatWrapper, sendChatCard } from './scripts/chat-card.mjs';
+import { rollAttack } from './scripts/roll-engine.mjs';
 import { registerCombatInitiative } from './scripts/combat-initiative.mjs';
 import { initI18n, localize } from './scripts/i18n.mjs';
 
@@ -42,6 +43,23 @@ SystemRegistry.register(defineSystem({
   getSheetSchema,
   getItemSheetSchema,
   prepareData,
+  async useItem(actorId, itemId) {
+    if (!actorId || !itemId || typeof window === 'undefined') return;
+    const openSheet = window.Loom?.windowManager?.get?.(`actor-sheet-${actorId}`);
+    const actor = await window.Loom?.api?.get?.(`/actors/${encodeURIComponent(actorId)}?populate=true`).catch(() => null);
+    if (!actor) return;
+    const item = (actor.items || []).find((i) => i && String(i.id) === String(itemId))
+      ?? await window.Loom?.api?.get?.(`/items/${encodeURIComponent(itemId)}`).catch(() => null);
+    if (!item) return;
+    if (item.type === 'weapon') return rollAttack(actor, item, 0);
+    if (item.type === 'spell' && openSheet?.onAction) return openSheet.onAction('cast-spell', item.id);
+    const sdata = item.system || item.data || {};
+    const rawRange = sdata.range?.value ?? sdata.range;
+    const rangeVal = typeof rawRange === 'number' ? rawRange : typeof rawRange === 'string' ? Number(rawRange.match(/[\d.]+/)?.[0]) : NaN;
+    const castRange = Number.isFinite(rangeVal) && rangeVal > 0 ? rangeVal : undefined;
+    window.Loom?.itemUsed?.(actor.id, item.id, castRange ? { range: castRange } : undefined);
+    void sendChatCard(actor, { name: item.name, glyph: '◆', type: item.type, desc: '' });
+  },
 }));
 
 for (const cond of CONDITIONS) {

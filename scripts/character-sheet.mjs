@@ -272,8 +272,32 @@ export class Pf2eCharacterSheet extends LoomHandlebarsMixin(LoomActorSheet) {
   }
 
   _hasListeners = false;
+  _hasDragListener = false;
   _attachListeners() {
     this._attachDropListener();
+    if (this.element) {
+      for (const row of this.element.querySelectorAll('.pf2e-strike-card[data-id], .pf2e-action-item-card[data-id], .tat-actionrow[data-id], .pf2e-feat-card[data-id]')) {
+        if (row.dataset.id && row.dataset.id !== '__unarmed__') row.setAttribute('draggable', 'true');
+      }
+      if (!this._hasDragListener) {
+        this._hasDragListener = true;
+        this.element.addEventListener('dragstart', (e) => {
+          const row = e.target instanceof HTMLElement
+            ? e.target.closest('.pf2e-strike-card[data-id], .pf2e-action-item-card[data-id], .tat-actionrow[data-id], .pf2e-feat-card[data-id]')
+            : null;
+          if (!row || !this.document) return;
+          const item = this._findItem(row.dataset.id);
+          if (!item || !e.dataTransfer) return;
+          e.dataTransfer.setData('text/plain', JSON.stringify({
+            type: 'Item',
+            actorId: this.document.id,
+            itemId: item.id,
+            name: item.name || '',
+            imgUrl: item.imgUrl || item.img || '',
+          }));
+        });
+      }
+    }
     if (!this.element || this._hasListeners) return;
     this._hasListeners = true;
     // Um único listener delegado de change: selects com data-action vão pra
@@ -2301,6 +2325,10 @@ export class Pf2eCharacterSheet extends LoomHandlebarsMixin(LoomActorSheet) {
         const { applySpellOrItemEffects } = await import('./effects.mjs');
         void applySpellOrItemEffects(this.document, item);
       }
+      const rawRange = sdata.range?.value ?? sdata.range;
+      const rangeVal = typeof rawRange === 'number' ? rawRange : typeof rawRange === 'string' ? Number(rawRange.match(/[\d.]+/)?.[0]) : NaN;
+      const castRange = Number.isFinite(rangeVal) && rangeVal > 0 ? rangeVal : undefined;
+      window.Loom?.itemUsed?.(this.document.id, item.id, castRange ? { range: castRange } : undefined);
       return;
     }
     if (action === 'roll-spell-damage') {
