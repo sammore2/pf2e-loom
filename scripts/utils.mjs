@@ -164,7 +164,7 @@ export function getActorType(actor) {
 
 /**
  * Reads a scalar or text value from fields that may be wrapped in { value: ... }
- * (common in Foundry PF2e data model), preventing [object Object] artifacts.
+ * (common in imported PF2e data), preventing [object Object] artifacts.
  */
 export function readValue(field, fallback = '') {
   if (field === null || field === undefined) return fallback;
@@ -176,7 +176,7 @@ export function readValue(field, fallback = '') {
 }
 
 /**
- * Strips raw HTML and Foundry @UUID / @Check tags from descriptions,
+ * Strips raw HTML and @UUID / @Check tags from descriptions,
  * leaving clean Markdown and readable text.
  */
 export function cleanDescriptionText(text) {
@@ -253,7 +253,7 @@ export function readActionCost(data) {
 }
 
 /**
- * Normalizes item data from compendiums or raw JSON, flattening Foundry/PF2e
+ * Normalizes item data from compendiums or raw JSON, flattening PF2e
  * nested structures like `{ value: ... }` into clean, flat scalars expected by Loom sheets.
  */
 export function normalizeItemData(raw, type = 'equipment') {

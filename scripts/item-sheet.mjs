@@ -210,9 +210,8 @@ export class Pf2eItemSheet extends LoomHandlebarsMixin(LoomItemSheet) {
 
   async _pickIcon() {
     if (!this.document) return;
-    const FilePicker = window.Loom?.applications?.apps?.FilePicker?.implementation;
-    if (!FilePicker) return;
-    const path = await new FilePicker({ type: 'image', current: this.document.imgUrl || '' }).browse();
+    if (typeof window.Loom?.pickFile !== 'function') return;
+    const path = await window.Loom.pickFile({ type: 'image', current: this.document.imgUrl || '' });
     if (!path) return;
     await api.put(`${this.apiRoute}/${this.document.id}`, { imgUrl: path });
     await this._reloadDocument();

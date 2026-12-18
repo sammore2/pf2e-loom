@@ -350,7 +350,7 @@ export function renderPf2eRollCard(roll, esc) {
 
 /**
  * Dispatches an authentic PF2e chat card to the active LoomVTT chat feed.
- * Multiplexes across Loom.ChatMessage.create, Loom.socket.emit, and dispatchRoll.
+ * Multiplexes across Loom.chat.post, Loom.socket.emit, and dispatchRoll.
  */
 export async function sendChatCard(actor, { name, glyph = '◆', traits = [], desc = '', type = null, extraHtml = '' }) {
   const actorName = actor?.name || 'Character';
@@ -402,14 +402,14 @@ export async function sendChatCard(actor, { name, glyph = '◆', traits = [], de
     },
   };
 
-  // 1. Loom's ChatMessage class
-  const chatCls = (typeof window !== 'undefined' && (window.Loom?.ChatMessage || window.ChatMessage || window.Loom?.config?.ChatMessage?.documentClass));
-  if (chatCls && typeof chatCls.create === 'function') {
+  // 1. Loom's chat
+  const chat = typeof window !== 'undefined' ? window.Loom?.chat : null;
+  if (chat && typeof chat.post === 'function') {
     try {
-      const res = await chatCls.create(payload);
+      const res = await chat.post(payload);
       if (res) return res;
     } catch (err) {
-      console.warn('[pf2e] ChatMessage.create fallback:', err);
+      console.warn('[pf2e] chat.post fallback:', err);
     }
   }
 

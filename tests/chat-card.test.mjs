@@ -89,8 +89,8 @@ describe('Chat Card — Natural d20 Extraction & Degrees of Success', () => {
     let dispatchedPayload = null;
     global.window = {
       Loom: {
-        ChatMessage: {
-          create: async (payload) => {
+        chat: {
+          post: async (payload) => {
             dispatchedPayload = payload;
             return payload;
           },
@@ -103,7 +103,7 @@ describe('Chat Card — Natural d20 Extraction & Degrees of Success', () => {
       { name: 'Stride', glyph: '◆', traits: ['move'], desc: 'Move your speed.', type: 'Ação' }
     );
 
-    assert.ok(dispatchedPayload, 'Must call Loom.ChatMessage.create');
+    assert.ok(dispatchedPayload, 'Must call Loom.chat.post');
     assert.ok(dispatchedPayload.content.includes('pf2e-chat-card'), 'Contains card wrapper class');
     assert.ok(dispatchedPayload.content.includes('Stride'), 'Contains action name');
     assert.ok(dispatchedPayload.content.includes('◆'), 'Contains glyph');
