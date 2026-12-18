@@ -333,7 +333,12 @@
       "emptyCategory": "No items in this category.",
       "consume": "Consume / Use",
       "charges": "Charges / Uses",
-      "noUsesRemaining": "No uses or charges remaining."
+      "noUsesRemaining": "No uses or charges remaining.",
+      "cancel": "Cancel",
+      "choose": "Choose",
+      "selected": "Selected",
+      "shield": "Shield Block",
+      "skillIncrease": "Skill Increase"
     },
     "degrees": {
       "critSuccess": "Critical Success",
@@ -401,7 +406,9 @@
         "gm": "GM",
         "blind": "Blind",
         "self": "Private"
-      }
+      },
+      "flatCheck": "Flat Check",
+      "save": "Save"
     },
     "actions": {
       "stride": "Stride",
@@ -428,7 +435,9 @@
       "earnIncomeDesc": "Earn income during downtime using Crafting, Lore, or Performance.",
       "newAction": "New Action",
       "newReaction": "New Reaction",
-      "newFreeAction": "New Free Action"
+      "newFreeAction": "New Free Action",
+      "requirements": "Requirements",
+      "trigger": "Trigger"
     },
     "exploration": {
       "none": "— None —",
@@ -479,7 +488,8 @@
       "itemsTitle": "Items & Shared Stash",
       "emptyStash": "The party stash is currently empty.",
       "addItem": "Add Item to Stash",
-      "notesPlaceholder": "Active quests, rumors, clues, agreements, and party campaign log..."
+      "notesPlaceholder": "Active quests, rumors, clues, agreements, and party campaign log...",
+      "newItem": "New Party Item"
     },
     "dialog": {
       "situationalBonus": "Situational Bonus?",
@@ -652,7 +662,9 @@
       "selectAttributes": "Assign Attribute Modifiers (+1 per boost)",
       "selectSkills": "Select Trained Skills",
       "selectFeat": "Select 1st Level Feat (Optional)",
-      "loreName": "Background Lore (e.g. Sailing Lore)"
+      "loreName": "Background Lore (e.g. Sailing Lore)",
+      "boosts": "boosts",
+      "boostsRemaining": "Boosts remaining"
     },
     "levelup": {
       "button": "Level Up",
@@ -713,7 +725,8 @@
       "subsist": "Subsist",
       "subsistDesc": "Provide shelter and basic food using Survival or Society.",
       "subsistTitle": "Subsist",
-      "subsistDC": "Location DC"
+      "subsistDC": "Location DC",
+      "craftDesc": "Make items from formulas using Crafting."
     },
     "chat": {
       "applyFullDamage": "Apply Full Damage (1x)",
@@ -728,7 +741,10 @@
       "damageApplied": "{name} took {amount} damage (HP: {current}/{max}).",
       "healingApplied": "{name} recovered {amount} HP (HP: {current}/{max}).",
       "shieldDamageApplied": "{name}'s shield absorbed damage (Shield HP: {shieldHp}).",
-      "itemConsumed": "{name} was consumed."
+      "itemConsumed": "{name} was consumed.",
+      "basicSaveDamage": "Basic save: ×{mult} damage",
+      "noSaveTarget": "Target a token to roll its saving throw.",
+      "rollSave": "Roll {stat} Save (DC {dc})"
     },
     "toggles": {
       "title": "Tactical Toggles",
@@ -755,6 +771,14 @@
       "noRules": "No rule elements defined on this item.",
       "rawJson": "Raw Rules JSON",
       "saveJson": "Save JSON"
+    },
+    "checks": {
+      "basic": "Basic"
+    },
+    "featCategories": {
+      "ancestry": "Ancestry Feat",
+      "general": "General Feat",
+      "skill": "Skill Feat"
     }
   }
 }

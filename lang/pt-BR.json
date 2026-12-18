@@ -333,7 +333,12 @@
       "emptyCategory": "Nenhum item nesta categoria.",
       "consume": "Consumir / Usar",
       "charges": "Cargas / Usos",
-      "noUsesRemaining": "Sem usos ou cargas restantes."
+      "noUsesRemaining": "Sem usos ou cargas restantes.",
+      "cancel": "Cancelar",
+      "choose": "Escolher",
+      "selected": "Selecionado",
+      "shield": "Bloqueio com Escudo",
+      "skillIncrease": "Aumento de Perícia"
     },
     "degrees": {
       "critSuccess": "Sucesso Crítico",
@@ -401,7 +406,9 @@
         "gm": "Mestre",
         "blind": "Cego",
         "self": "Privado"
-      }
+      },
+      "flatCheck": "Teste Simples",
+      "save": "Salvamento"
     },
     "actions": {
       "stride": "Andar (Stride)",
@@ -428,7 +435,9 @@
       "earnIncomeDesc": "Trabalha na cidade usando Manufatura, Saber ou Atuação.",
       "newAction": "Nova Ação",
       "newReaction": "Nova Reação",
-      "newFreeAction": "Nova Ação Livre"
+      "newFreeAction": "Nova Ação Livre",
+      "requirements": "Requisitos",
+      "trigger": "Gatilho"
     },
     "exploration": {
       "none": "— Nenhuma —",
@@ -479,7 +488,8 @@
       "itemsTitle": "Itens e Tesouro Coletivo",
       "emptyStash": "O baú do grupo está vazio no momento.",
       "addItem": "Adicionar Item ao Baú",
-      "notesPlaceholder": "Missões ativas, rumores, pistas, acordos e diário de bordo do grupo..."
+      "notesPlaceholder": "Missões ativas, rumores, pistas, acordos e diário de bordo do grupo...",
+      "newItem": "Novo Item do Grupo"
     },
     "dialog": {
       "situationalBonus": "Bônus Circunstancial?",
@@ -652,7 +662,9 @@
       "selectAttributes": "Distribua os Modificadores de Atributo (+1 por aumento)",
       "selectSkills": "Selecione as Perícias Treinadas",
       "selectFeat": "Selecione o Talento de 1º Nível (Opcional)",
-      "loreName": "Saber do Antecedente (ex.: Saber de Navegação)"
+      "loreName": "Saber do Antecedente (ex.: Saber de Navegação)",
+      "boosts": "aumentos",
+      "boostsRemaining": "Aumentos restantes"
     },
     "levelup": {
       "button": "Subir de Nível",
@@ -713,7 +725,8 @@
       "subsist": "Subsistir",
       "subsistDesc": "Providencia abrigo e comida básica usando Sobrevivência ou Sociedade.",
       "subsistTitle": "Subsistir",
-      "subsistDC": "CD do Local"
+      "subsistDC": "CD do Local",
+      "craftDesc": "Produz itens a partir de fórmulas usando Manufatura."
     },
     "chat": {
       "applyFullDamage": "Aplicar Dano Total (1×)",
@@ -728,7 +741,10 @@
       "damageApplied": "{name} sofreu {amount} de dano (PV: {current}/{max}).",
       "healingApplied": "{name} recuperou {amount} PV (PV: {current}/{max}).",
       "shieldDamageApplied": "O escudo de {name} absorveu dano (PV do Escudo: {shieldHp}).",
-      "itemConsumed": "{name} foi consumido(a)."
+      "itemConsumed": "{name} foi consumido(a).",
+      "basicSaveDamage": "Salvamento básico: dano ×{mult}",
+      "noSaveTarget": "Mire um token para rolar o salvamento dele.",
+      "rollSave": "Rolar salvamento de {stat} (CD {dc})"
     },
     "toggles": {
       "title": "Alternâncias Táticas",
@@ -755,6 +771,14 @@
       "noRules": "Nenhum elemento de regra definido neste item.",
       "rawJson": "JSON Bruto de Regras",
       "saveJson": "Salvar JSON"
+    },
+    "checks": {
+      "basic": "Básico"
+    },
+    "featCategories": {
+      "ancestry": "Talento de Ancestralidade",
+      "general": "Talento Geral",
+      "skill": "Talento de Perícia"
     }
   }
 }
