@@ -422,6 +422,7 @@
     "actions": {
       "stride": "Andar (Stride)",
       "strideDesc": "Move até seu Deslocamento.",
+      "chooseOption": "Escolha uma opção para {name}",
       "step": "Passo Ajustado (Step)",
       "stepDesc": "Move 1,5m sem provocar reações.",
       "strike": "Golpear (Strike)",
