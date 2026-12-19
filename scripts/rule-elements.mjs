@@ -6,6 +6,7 @@ import { evaluateValue } from './formula.mjs';
 import { expandSelectors } from './selectors.mjs';
 import { choiceLabel } from './utils.mjs';
 import { RANK_ORDER } from './progression.mjs';
+import { activeBattleForm, battleFormStrikes } from './battle-form.mjs';
 
 export { evaluatePredicate };
 
@@ -382,6 +383,10 @@ export function collectRuleElements(rawItems = [], initialRollOptions = [], acto
     }
   }
 
+  // A battle form (animal form...) adds its Strikes; its overrides are read by prepareActor and the sheet
+  const battleForm = activeBattleForm(items, optionsSet, actorSd);
+  if (battleForm) strikes.push(...battleFormStrikes(battleForm, actorSd));
+
   // Phase 3: AdjustModifier changes modifiers collected in phase 2 (same slug, intersecting selectors). It never creates one.
   const ADJUST_MODES = {
     add: (v, n) => v + n,
@@ -425,6 +430,7 @@ export function collectRuleElements(rawItems = [], initialRollOptions = [], acto
     toggles,
     mapRules,
     rollTwice,
+    battleForm,
     rollOptions: Array.from(optionsSet),
   };
 }

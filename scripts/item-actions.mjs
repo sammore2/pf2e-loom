@@ -5,6 +5,7 @@ import { SAVE_KEYS, SKILL_ABILITIES } from './config.mjs';
 import { currentTargetIds, getItemType, itemsArray, loadHolder, num, readActionCost, readDescription, readValue } from './utils.mjs';
 import { evaluateValue } from './formula.mjs';
 import { buildRuleContext, collectRuleElements, extractRules } from './rule-elements.mjs';
+import { activeBattleForm } from './battle-form.mjs';
 import { readStrikes, strikeChoices } from './strike-actions.mjs';
 import { applyChoices, choiceLabel, pendingChoices } from './choice-sets.mjs';
 import { prepareActorRow } from './prepare-data.mjs';
@@ -322,7 +323,8 @@ export async function addCompendiumItem(actorId, uuid) {
     await api.post(`/actors/${encodeURIComponent(actor.id)}/items`, { name: entry.name, type: entry.type, imgUrl: entry.imgUrl || '', data: resolved.data });
     added = true;
     const ctx = buildRuleContext(sd, resolved);
-    const temp = Math.max(0, ...extractRules(resolved).filter((r) => r?.key === 'TempHP').map((r) => evaluateValue(r.value, ctx) ?? 0));
+    const formTemp = activeBattleForm([resolved], sd.derived?.rollOptions, sd)?.tempHP ?? 0;
+    const temp = Math.max(0, formTemp, ...extractRules(resolved).filter((r) => r?.key === 'TempHP').map((r) => evaluateValue(r.value, ctx) ?? 0));
     // Temporary HP does not stack: the higher amount stays.
     if (temp > num(sd.hp?.temp)) await api.put(`/actors/${encodeURIComponent(actor.id)}`, { systemData: { hp: { temp } } });
     toast('pf2e.actions.addedToSheet', '{name} added to {actor}.', { name: entry.name, actor: actor.name }, 'success');
