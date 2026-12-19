@@ -653,7 +653,10 @@ export class Pf2eCharacterSheet extends LoomHandlebarsMixin(LoomActorSheet) {
       weapons.unshift(this._weaponRow(row, unarmedSynthetic));
     }
     // Rule-element Strikes (claws, jaws...) go right after the unarmed row, or at the end if a real unarmed weapon exists.
-    const strikes = collectRuleElements(items, [], sd).strikes || [];
+    // While a battle form is on, the weapon list shows only the form's Strikes
+    const ruleEls = collectRuleElements(items, [], sd);
+    const strikes = (ruleEls.battleForm ? ruleEls.strikes.filter((s) => s.id.startsWith('strike-form-')) : ruleEls.strikes) || [];
+    if (ruleEls.battleForm) weapons.length = 0;
     this._strikeItems = strikes;
     weapons.splice(hasUnarmed ? weapons.length : 1, 0, ...strikes.map((s) => this._weaponRow(row, s)));
 

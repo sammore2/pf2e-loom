@@ -22,6 +22,7 @@ import { resolveModifiers } from './modifiers.mjs';
 import { itemsArray, getWornArmor, resolveArmorStats } from './equipment.mjs';
 import { applyClassGrants, applyEidolonGrants, syncSpellPools, maxRank } from './progression.mjs';
 import { collectRuleElements } from './rule-elements.mjs';
+import { activeBattleForm } from './battle-form.mjs';
 import { calculateActorBulk } from './actions.mjs';
 
 function num(v) {
@@ -284,6 +285,35 @@ export function prepareActor(inputSd, rawItems = [], opts = {}) {
   // 11. Bulk and Encumbrance (PF2e Remaster)
   const strMod = abilityMod(sd, 'str');
   sd.derived.bulk = calculateActorBulk(items, strMod);
+
+  // 12. Battle form (animal form...): its overrides replace AC, speeds and size; a skill only when higher; senses and
+  // resistances/weaknesses merge in. Only this prepared copy changes, never the stored actor.
+  const form = activeBattleForm(items, ruleElements.rollOptions, sd);
+  if (form) {
+    if (form.armorClass?.modifier !== undefined) sd.armor.value = form.armorClass.modifier;
+    const speeds = form.speeds ?? {};
+    if (speeds.land !== undefined) sd.speed = speeds.land;
+    sd.movement = { ...sd.movement, ...speeds };
+    sd.derived.baseSpeeds = { ...sd.derived.baseSpeeds, ...speeds };
+    if (form.size) sd.traits = { ...sd.traits, size: form.size };
+    for (const [key, s] of Object.entries(form.skills ?? {})) {
+      const entry = sd.skills?.[key];
+      if (entry && s.modifier > num(entry.total)) entry.total = s.modifier;
+    }
+    sd.derived.senses = sd.derived.senses || [];
+    for (const [key, v] of Object.entries(form.senses ?? {})) {
+      const type = key.replace(/([a-z])([A-Z])/g, '$1-$2').toLowerCase();
+      const entry = { type, acuity: v?.acuity || '', range: num(v?.range) };
+      const idx = sd.derived.senses.findIndex((s) => s.type === type);
+      if (idx < 0) sd.derived.senses.push(entry);
+      else if (entry.range > sd.derived.senses[idx].range) sd.derived.senses[idx] = entry;
+    }
+    for (const [list, target] of [[form.resistances, sd.derived.resistances], [form.weaknesses, sd.derived.weaknesses]]) {
+      for (const { type, value } of list ?? []) {
+        for (const t of [type].flat()) target[t] = Math.max(target[t] ?? 0, value ?? 0);
+      }
+    }
+  }
 
   return sd;
 }
