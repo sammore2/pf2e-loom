@@ -3,6 +3,9 @@
 // part below talks to the server, and loads the eidolon dialog only when it is used.
 import { itemsArray, num } from './utils.mjs';
 import { localize } from './i18n.mjs';
+// Name → level of the alchemical consumables in packs-orc/equipment: the server's entry list has neither level nor traits,
+// and reading them one by one takes over 1600 requests. tests/alchemy.test.mjs fails when it no longer matches the pack.
+import alchemyItems from './alchemy-items.json' with { type: 'json' };
 
 /** An actor with these items is an alchemist. */
 export function hasVials(items) {
@@ -34,7 +37,7 @@ const actorPath = (id) => `/actors/${encodeURIComponent(id)}`;
 
 let alchemyEntries = null;
 
-/** Consumables of the equipment pack with their level and traits, read from each full entry. */
+/** Alchemical consumables of the equipment pack. */
 async function loadAlchemyEntries() {
   const { api } = window.Loom;
   const sources = await api.get('/compendium/sources');
@@ -42,13 +45,9 @@ async function loadAlchemyEntries() {
     && String(s.sourceId).toLowerCase().split(/[/:]/).at(-1).replace(/\.sqlite$/, '') === 'equipment');
   if (!source) return [];
   const pack = `/compendium/sources/${encodeURIComponent(source.sourceId)}/entries`;
-  const rows = ((await api.get(pack))?.entries ?? []).filter((r) => r.type === 'consumable');
-  const full = await Promise.all(rows.map((r) => api.get(`${pack}/${encodeURIComponent(r.id)}`).catch(() => null)));
-  return rows.map((r, i) => {
-    const d = full[i]?.data || {};
-    const traits = Array.isArray(d.traits) ? d.traits : (Array.isArray(d.traits?.value) ? d.traits.value : []);
-    return { name: r.name, type: r.type, level: num(d.details?.level ?? d.level), traits, sourceId: source.sourceId, entryId: r.id };
-  });
+  return ((await api.get(pack))?.entries ?? [])
+    .filter((r) => r.type === 'consumable' && Object.hasOwn(alchemyItems, r.name))
+    .map((r) => ({ name: r.name, type: r.type, level: alchemyItems[r.name], traits: ['alchemical'], sourceId: source.sourceId, entryId: r.id }));
 }
 
 function cachedAlchemyEntries() {
@@ -80,10 +79,12 @@ export async function quickAlchemy(actor, item) {
   const search = document.createElement('input');
   search.type = 'text';
   search.className = 'tat-in';
+  search.setAttribute('aria-label', localize('pf2e.alchemy.search', 'Search'));
   search.placeholder = localize('pf2e.alchemy.search', 'Search');
   const select = document.createElement('select');
   select.className = 'tat-in';
   select.size = 8;
+  select.setAttribute('aria-label', localize('pf2e.alchemy.choose', 'Choose an alchemical item'));
   const fill = () => {
     const query = search.value.trim().toLowerCase();
     select.replaceChildren(...choices
@@ -122,8 +123,8 @@ export async function quickAlchemy(actor, item) {
     await api.put(actorPath(actor.id), { systemData: { versatileVials: left } });
   } catch (err) {
     console.warn('[pf2e] Could not spend the vial:', err);
-    toast('pf2e.alchemy.failed', 'Could not create the alchemical item. No vial was spent.', {}, 'warning');
-    return false;
+    toast('pf2e.alchemy.vialNotSpent', '{name} was created, but the vial could not be removed. Remove it by hand.', { name: full.name }, 'warning');
+    return true;
   }
   toast('pf2e.alchemy.created', '{name} created. Vials left: {left}.', { name: full.name, left }, 'success');
   return true;

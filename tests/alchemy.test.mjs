@@ -35,3 +35,15 @@ test('daily preparation refills the vials to the maximum', () => {
   assert.equal(dailyPreparation({ ...int(2), versatileVials: 0 }).systemData.versatileVials, 4);
   assert.equal(dailyPreparation({ ...int(2) }).systemData.versatileVials, undefined);
 });
+
+test('the list of alchemical items matches the equipment pack', async () => {
+  const { DatabaseSync } = await import('node:sqlite');
+  const { readFileSync } = await import('node:fs');
+  const index = JSON.parse(readFileSync(new URL('../scripts/alchemy-items.json', import.meta.url)));
+  const rows = new DatabaseSync('packs-orc/equipment.sqlite', { readOnly: true }).prepare("select name, data from entries where type = 'consumable'").all();
+  const alchemical = rows.filter((r) => {
+    const { traits } = JSON.parse(r.data);
+    return (Array.isArray(traits) ? traits : traits?.value || []).includes('alchemical');
+  }).map((r) => r.name);
+  assert.deepEqual(Object.keys(index).sort(), [...new Set(alchemical)].sort());
+});

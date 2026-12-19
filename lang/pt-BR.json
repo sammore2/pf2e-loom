@@ -478,6 +478,7 @@
       "choose": "Escolha um item alquímico",
       "search": "Buscar",
       "created": "{name} criado. Frascos restantes: {left}.",
+      "vialNotSpent": "{name} foi criado, mas não deu para descontar o frasco. Desconte à mão.",
       "failed": "Não foi possível criar o item alquímico. Nenhum frasco foi gasto.",
       "add": "Adicionar um frasco",
       "remove": "Remover um frasco"

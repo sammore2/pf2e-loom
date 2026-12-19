@@ -478,6 +478,7 @@
       "choose": "Choose an alchemical item",
       "search": "Search",
       "created": "{name} created. Vials left: {left}.",
+      "vialNotSpent": "{name} was created, but the vial could not be removed. Remove it by hand.",
       "failed": "Could not create the alchemical item. No vial was spent.",
       "add": "Add a vial",
       "remove": "Remove a vial"
