@@ -1,10 +1,11 @@
 import { SKILL_ABILITIES, SAVE_KEYS } from './config.mjs';
 import { multipleAttackPenalty } from './rules.mjs';
 import { buildStrike, buildDamage } from './checks.mjs';
+import { reloadState } from './reload.mjs';
 import { prepareActorRow } from './prepare-data.mjs';
 import { localize } from './i18n.mjs';
 import { heightenSpell, spellRank } from './spellcasting.mjs';
-import { currentTargetIds, loadHolder } from './utils.mjs';
+import { currentTargetIds, getActorType, loadHolder } from './utils.mjs';
 import { spendActions } from './turn-actions.mjs';
 import { collectDegreeAdjustments, rollSelectors } from './degree-adjustments.mjs';
 import { collectRuleElements, rollDiceExpr } from './rule-elements.mjs';
@@ -188,6 +189,11 @@ function parseRangeFt(item) {
 /** Weapon attack: uses the single buildStrike pipeline. */
 export async function rollAttack(actor, item, attackIndex = 0, { free = false } = {}) {
   if (!actor || !item) return null;
+  const reload = reloadState(item, actorData(actor));
+  if (reload && reload.loaded < 1) {
+    window.Loom?.showToast?.(localize('pf2e.reload.empty', 'No round loaded: reload first.'), 'warning');
+    return null;
+  }
   const prepActor = getPreparedActor(actor);
   const strike = buildStrike(prepActor, item, { attackIndex });
   const range = parseRangeFt(item);
@@ -216,6 +222,10 @@ export async function rollAttack(actor, item, attackIndex = 0, { free = false } 
   });
   // An ability that makes its Strikes has already paid for them
   if (rolled && !free) await spendActions(actor, '1');
+  // A roll fires one loaded round; NPC weapons stay loaded
+  if (rolled && reload && getActorType(actor) !== 'npc') {
+    await window.Loom.api.put(`/actors/${encodeURIComponent(actor.id)}`, { systemData: { weaponLoads: { [item.id]: reload.loaded - 1 } } });
+  }
   return rolled;
 }
 

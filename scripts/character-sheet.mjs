@@ -29,6 +29,7 @@ import {
 import { actionGlyph, castSpell, useItemAction } from './item-actions.mjs';
 import { linksSheet, openLinkedSheet } from './companion.mjs';
 import { findTurn, readTurn, spendActions, turnState } from './turn-actions.mjs';
+import { reloadState } from './reload.mjs';
 import { readTrigger, usesLeft } from './item-uses.mjs';
 import { resolveItemIcon, standardActionIcon } from './item-icons.mjs';
 import { syncSpellPools } from './progression.mjs';
@@ -551,6 +552,7 @@ export class Pf2eCharacterSheet extends LoomHandlebarsMixin(LoomActorSheet) {
       damage: String(idata.damage || ''),
       traits,
       agile: strike0.traits.includes('agile'),
+      reload: reloadState(item, preparedDoc.systemData),
     };
   }
 
@@ -1798,6 +1800,13 @@ export class Pf2eCharacterSheet extends LoomHandlebarsMixin(LoomActorSheet) {
         },
       } : (id ? (this._strikeItem(id) || this._findItem(id)) : null);
       void rollAttack(this.document, item, num(target?.dataset?.index)).then((rolled) => rolled && this._reloadDocument());
+      return;
+    }
+    if (action === 'reload-weapon') {
+      const state = reloadState(this._findItem(id), this.document?.systemData);
+      if (!state) return;
+      void window.Loom.api.put(`/actors/${encodeURIComponent(this.document.id)}`, { systemData: { weaponLoads: { [id]: state.capacity } } })
+        .then(() => { void spendActions(this.document, state.cost); this._reloadDocument(); });
       return;
     }
     if (action === 'roll-damage' || action === 'roll-damage-crit') {

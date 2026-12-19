@@ -858,6 +858,12 @@
             <button type="button" class="tat-rung" data-action="roll-attack" data-id="{{id}}" data-index="1" title="{{localize "pf2e.sheets.attackN.1"}}">{{mapLabels.[1]}}</button>
             <button type="button" class="tat-rung" data-action="roll-attack" data-id="{{id}}" data-index="2" title="{{localize "pf2e.sheets.attackN.2"}}">{{mapLabels.[2]}}</button>
           </div>
+          {{#if reload}}
+          <div class="tat-reload">
+            <span class="tat-loaded">{{reload.loaded}}/{{reload.capacity}}</span>
+            <button type="button" class="tat-roll" data-action="reload-weapon" data-id="{{id}}">{{localize "pf2e.reload.button"}}</button>
+          </div>
+          {{/if}}
           <div class="tat-strike-damage">
             <button type="button" class="tat-roll tat-damage-btn" data-action="roll-damage" data-id="{{id}}" title="{{localize "pf2e.sheets.damage"}}"><i class="fa-solid fa-burst"></i> {{#if damage}}{{damage}}{{else}}{{localize "pf2e.sheets.damage"}}{{/if}}</button>
             <button type="button" class="tat-roll tat-crit" data-action="roll-damage-crit" data-id="{{id}}" title="{{localize "pf2e.sheets.crit"}}"><i class="fa-solid fa-skull"></i> ×2</button>

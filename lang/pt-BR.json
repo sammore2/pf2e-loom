@@ -391,6 +391,10 @@
       "check": "Teste",
       "roll": "Rolar"
     },
+    "reload": {
+      "button": "Recarregar",
+      "empty": "Sem munição carregada: recarregue primeiro."
+    },
     "rolls": {
       "roll": "Rolar",
       "rollCheck": "Rolar Teste",

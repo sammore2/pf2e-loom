@@ -391,6 +391,10 @@
       "check": "Check",
       "roll": "Roll"
     },
+    "reload": {
+      "button": "Reload",
+      "empty": "No round loaded: reload first."
+    },
     "rolls": {
       "roll": "Roll",
       "rollCheck": "Roll Check",
