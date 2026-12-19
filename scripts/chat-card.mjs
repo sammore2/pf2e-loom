@@ -1,5 +1,6 @@
 import { degreeOfSuccess } from './rules.mjs';
 import { localize } from './i18n.mjs';
+import { collectRuleElements } from './rule-elements.mjs';
 import { resolveActorPortrait, currentTargetIds, loadHolder, withRemovedConditions } from './utils.mjs';
 import { rollAttack, rollDamage, rollSpellAttack, rollSpellDamage, rollSpellSave } from './roll-engine.mjs';
 import {
@@ -612,7 +613,8 @@ export async function rollDamageFromCard(btn) {
   const items = Array.isArray(actor?.items) ? actor.items : (actor?.items?.contents || []);
   const item = itemId === '__unarmed__'
     ? { id: itemId, name: localize('pf2e.sheets.unarmedStrike', 'Unarmed Strike'), type: 'weapon', system: { category: 'unarmed', damage: '1d4', damageType: 'bludgeoning', traits: ['agile', 'finesse', 'unarmed'], agile: true, finesse: true } }
-    : items.find((i) => i.id === itemId);
+    // Strikes granted by feats and effects exist only as rules, not as items
+    : items.find((i) => i.id === itemId) || collectRuleElements(items, [], actor?.systemData).strikes.find((s) => s.id === itemId);
   if (!actor || !item) {
     window.Loom?.showToast?.(localize('pf2e.chat.damageSourceMissing', 'Could not find the attacker or the weapon/spell on the sheet.'), 'warning');
     return;

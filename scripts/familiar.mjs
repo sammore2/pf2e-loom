@@ -3,6 +3,7 @@
 // The familiar follows its master's level, saves, AC and skills, and keeps its own Hit Points.
 import { getDefaultData } from './schema.mjs';
 import { mergeDefaults, num } from './utils.mjs';
+import { prepareActorRow } from './prepare-data.mjs';
 import { actorPath, loadLinked, shareOwnership, toast } from './eidolon.mjs';
 
 /** Features that GIVE a familiar, by lower-cased name (read from packs-orc feats and class-features). Upgrades such as Enhanced or Improved Familiar are left out. */
@@ -32,6 +33,9 @@ export function familiarStats(msd = {}) {
   };
 }
 
+/** The same from a master loaded with its items: armor, saves and AC are computed, not stored. */
+export const statsFromMaster = (master) => familiarStats(prepareActorRow(master).systemData);
+
 /** Whether every value in `next` already holds in `current`. */
 const holds = (next, current) => Object.entries(next).every(([key, value]) => (value && typeof value === 'object'
   ? holds(value, current?.[key]) : value === current?.[key]));
@@ -48,7 +52,7 @@ export async function openFamiliar(actor) {
     const master = await api.get(`${actorPath(actor.id)}?populate=true`);
     let familiar = await loadLinked(master.systemData?.familiarId);
     if (!familiar) {
-      const stats = familiarStats(master.systemData);
+      const stats = statsFromMaster(master);
       familiar = await api.post('/actors', {
         name: `Familiar (${master.name})`,
         type: 'familiar',
@@ -82,7 +86,7 @@ export async function syncFamiliar(master) {
     const familiar = await api.get(actorPath(id));
     const sd = familiar?.systemData;
     if (!sd || sd.masterId !== master.id) return;
-    const stats = familiarStats(master.systemData);
+    const stats = statsFromMaster(await api.get(`${actorPath(master.id)}?populate=true`));
     const next = { master: master.name, ...stats };
     const max = stats.hp.max;
     if (max !== num(sd.hp?.max)) next.hp = { max, value: Math.max(0, Math.min(max, num(sd.hp?.value) + max - num(sd.hp?.max))) };
@@ -99,7 +103,7 @@ export function registerFamiliarHooks() {
   window.Loom?.LoomHooks?.on('actor.updated', (doc) => {
     const sd = doc?.systemData;
     if (!sd?.familiarId) return;
-    const key = JSON.stringify([sd.level, sd.armor?.value, sd.saves?.fortitude?.total, sd.saves?.reflex?.total, sd.saves?.will?.total]);
+    const key = JSON.stringify([sd.level, sd.abilities, sd.armor, sd.saves, sd.perception]);
     if (seen.get(doc.id) === key) return;
     seen.set(doc.id, key);
     void syncFamiliar(doc);

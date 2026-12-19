@@ -112,6 +112,7 @@ export function collectRuleElements(rawItems = [], initialRollOptions = [], acto
   const skillRanks = {};
   const baseSpeeds = {};
   const senses = [];
+  const strikes = [];
 
   // Phase 2: functional elements evaluated against the full option set.
   for (const entry of ruleEntries) {
@@ -119,6 +120,39 @@ export function collectRuleElements(rawItems = [], initialRollOptions = [], acto
     if (!evaluatePredicate(rule.predicate, optionsSet)) continue;
 
     switch (rule.key) {
+      case 'Strike': {
+        const base = rule.damage?.base || {};
+        const die = String(base.die || '');
+        const count = Number.isFinite(Number(base.dice)) && Number(base.dice) > 0 ? Number(base.dice) : 1;
+        const traits = Array.isArray(rule.traits) ? rule.traits : [];
+        const placeholder = [die, base.damageType, rule.category, rule.group, rule.label, ...traits]
+          .some((v) => typeof v === 'string' && v.includes('{item|'));
+        if (!/^d\d+$/.test(die) || placeholder) break;
+
+        const label = rule.label ? String(rule.label) : '';
+        const name = label
+          ? (label.startsWith('PF2E.') ? label.split('.').pop().replace(/([a-z])([A-Z])/g, '$1 $2') : label)
+          : item.name;
+        strikes.push({
+          id: `strike-${item.id || 'item'}-${index}`,
+          name,
+          type: 'weapon',
+          imgUrl: item.imgUrl || '',
+          system: {
+            category: rule.category || 'unarmed',
+            damage: `${count}${die}`,
+            damageType: base.damageType || 'bludgeoning',
+            rank: actorSd?.attacksRank || actorSd?.martialRank || 'T',
+            traits,
+            agile: traits.includes('agile'),
+            finesse: traits.includes('finesse'),
+            actions: '1',
+            group: rule.group || null,
+            range: rule.range?.increment ?? rule.range?.max ?? null,
+          },
+        });
+        break;
+      }
       case 'FlatModifier': {
         const ctx = buildRuleContext(actorSd, item);
         const numVal = evaluateValue(rule.value, ctx);
@@ -226,7 +260,7 @@ export function collectRuleElements(rawItems = [], initialRollOptions = [], acto
       case 'Sense': {
         const type = String(rule.selector || '').trim().toLowerCase();
         if (!type) break;
-        const entry = { type, acuity: rule.acuity || 'precise', range: Number(rule.range) || 0 };
+        const entry = { type, acuity: rule.acuity || '', range: Number(rule.range) || 0 };
         const idx = senses.findIndex((s) => s.type === type);
         if (idx < 0) senses.push(entry);
         else if (entry.range > senses[idx].range) senses[idx] = entry;
@@ -248,6 +282,7 @@ export function collectRuleElements(rawItems = [], initialRollOptions = [], acto
     skillRanks,
     baseSpeeds,
     senses,
+    strikes,
     rollOptions: Array.from(optionsSet),
   };
 }

@@ -5,7 +5,7 @@ import { LoomHandlebarsMixin, LoomActorSheet, api } from '/_loom/sdk/index.js';
 import { fmtMod, setPathValue, resolveActorPortrait } from './utils.mjs';
 import { rollCheck, rollSave, rollPerception } from './roll-engine.mjs';
 import { localize } from './i18n.mjs';
-import { familiarStats } from './familiar.mjs';
+import { statsFromMaster } from './familiar.mjs';
 
 function num(v) {
   const n = Number(v);
@@ -234,7 +234,7 @@ export class Pf2eFamiliarSheet extends LoomHandlebarsMixin(LoomActorSheet) {
           window.Loom?.showToast?.(localize('pf2e.familiar.masterNotFound', 'Mestre não encontrado. Preencha o nome do Mestre na ficha.'), 'warning');
           return;
         }
-        const stats = familiarStats(master.systemData);
+        const stats = statsFromMaster(await api.get(`/actors/${encodeURIComponent(master.id)}?populate=true`));
         const hpTotal = stats.hp.max;
 
         await api.put(`/actors/${this.document.id}`, {

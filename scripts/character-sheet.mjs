@@ -288,7 +288,7 @@ export class Pf2eCharacterSheet extends LoomHandlebarsMixin(LoomActorSheet) {
     this._attachDropListener();
     if (this.element) {
       for (const row of this.element.querySelectorAll('.pf2e-strike-card[data-id], .pf2e-action-item-card[data-id], .tat-actionrow[data-id], .pf2e-feat-card[data-id]')) {
-        if (row.dataset.id && row.dataset.id !== '__unarmed__') row.setAttribute('draggable', 'true');
+        if (row.dataset.id && row.dataset.id !== '__unarmed__' && !row.dataset.id.startsWith('strike-')) row.setAttribute('draggable', 'true');
       }
       if (!this._hasDragListener) {
         this._hasDragListener = true;
@@ -519,6 +519,10 @@ export class Pf2eCharacterSheet extends LoomHandlebarsMixin(LoomActorSheet) {
     return 'str';
   }
 
+  _strikeItem(id) {
+    return (this._strikeItems || []).find((s) => s.id === id) || null;
+  }
+
   _weaponRow(preparedDoc, item) {
     const idata = itemData(item);
     const strike0 = buildStrike(preparedDoc, item, { attackIndex: 0 });
@@ -638,6 +642,10 @@ export class Pf2eCharacterSheet extends LoomHandlebarsMixin(LoomActorSheet) {
       };
       weapons.unshift(this._weaponRow(row, unarmedSynthetic));
     }
+    // Rule-element Strikes (claws, jaws...) go right after the unarmed row, or at the end if a real unarmed weapon exists.
+    const strikes = collectRuleElements(items, [], sd).strikes || [];
+    this._strikeItems = strikes;
+    weapons.splice(hasUnarmed ? weapons.length : 1, 0, ...strikes.map((s) => this._weaponRow(row, s)));
 
     const actionItems = items.filter((i) => {
       if (i.type === 'action') return true;
@@ -1012,9 +1020,11 @@ export class Pf2eCharacterSheet extends LoomHandlebarsMixin(LoomActorSheet) {
     // Derived senses from rule elements (e.g. Sense: scent), skipped when the stored list already has that type
     for (const d of sd.derived?.senses || []) {
       const type = String(d.type || '').toLowerCase();
-      if (!type || senses.some((s) => String(s).toLowerCase().startsWith(type))) continue;
+      const plain = (s) => String(s).toLowerCase().replace(/-/g, ' ');
+      const known = [plain(type), { darkvision: 'visão no escuro', 'low-light-vision': 'visão na penumbra' }[type]].filter(Boolean);
+      if (!type || senses.some((s) => known.some((k) => plain(s).startsWith(k)))) continue;
       const range = Number(d.range) > 0 ? ` ${Number(d.range)} ft` : '';
-      senses.push(`${type.charAt(0).toUpperCase()}${type.slice(1)} (${d.acuity || 'precise'})${range}`);
+      senses.push(`${type.charAt(0).toUpperCase()}${type.slice(1).replace(/-/g, ' ')}${d.acuity ? ` (${d.acuity})` : ''}${range}`);
     }
     if (senses.length === 0) senses.push('Visão Básica');
 
@@ -1378,7 +1388,7 @@ export class Pf2eCharacterSheet extends LoomHandlebarsMixin(LoomActorSheet) {
           traits: ['agile', 'finesse', 'unarmed'],
           description: '',
         },
-      } : (itemId ? this._findItem(itemId) : null);
+      } : (itemId ? (this._strikeItem(itemId) || this._findItem(itemId)) : null);
       if (!item) return;
       await useItemAction(this.document, item, { apply: action === 'action-use' });
       if (action === 'action-use') await this._reloadDocument();
@@ -1764,7 +1774,7 @@ export class Pf2eCharacterSheet extends LoomHandlebarsMixin(LoomActorSheet) {
           agile: true,
           finesse: true,
         },
-      } : (id ? this._findItem(id) : null);
+      } : (id ? (this._strikeItem(id) || this._findItem(id)) : null);
       void rollAttack(this.document, item, num(target?.dataset?.index)).then((rolled) => rolled && this._reloadDocument());
       return;
     }
@@ -1782,7 +1792,7 @@ export class Pf2eCharacterSheet extends LoomHandlebarsMixin(LoomActorSheet) {
           agile: true,
           finesse: true,
         },
-      } : (id ? this._findItem(id) : null);
+      } : (id ? (this._strikeItem(id) || this._findItem(id)) : null);
       void rollDamage(this.document, item, { critical: action === 'roll-damage-crit' });
       return;
     }
