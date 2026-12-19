@@ -109,6 +109,7 @@ export function collectRuleElements(rawItems = [], initialRollOptions = [], acto
   const weaknesses = {};
   const damageDice = [];
   const grants = [];
+  const strikes = [];
 
   // Phase 2: functional elements evaluated against the full option set.
   for (const entry of ruleEntries) {
@@ -116,6 +117,39 @@ export function collectRuleElements(rawItems = [], initialRollOptions = [], acto
     if (!evaluatePredicate(rule.predicate, optionsSet)) continue;
 
     switch (rule.key) {
+      case 'Strike': {
+        const base = rule.damage?.base || {};
+        const die = String(base.die || '');
+        const count = Number.isFinite(Number(base.dice)) && Number(base.dice) > 0 ? Number(base.dice) : 1;
+        const traits = Array.isArray(rule.traits) ? rule.traits : [];
+        const placeholder = [die, base.damageType, rule.category, rule.group, rule.label, ...traits]
+          .some((v) => typeof v === 'string' && v.includes('{item|'));
+        if (!/^d\d+$/.test(die) || placeholder) break;
+
+        const label = rule.label ? String(rule.label) : '';
+        const name = label
+          ? (label.startsWith('PF2E.') ? label.split('.').pop().replace(/([a-z])([A-Z])/g, '$1 $2') : label)
+          : item.name;
+        strikes.push({
+          id: `strike-${item.id || 'item'}-${index}`,
+          name,
+          type: 'weapon',
+          imgUrl: item.imgUrl || '',
+          system: {
+            category: rule.category || 'unarmed',
+            damage: `${count}${die}`,
+            damageType: base.damageType || 'bludgeoning',
+            rank: actorSd?.attacksRank || actorSd?.martialRank || 'T',
+            traits,
+            agile: traits.includes('agile'),
+            finesse: traits.includes('finesse'),
+            actions: '1',
+            group: rule.group || null,
+            range: rule.range ?? null,
+          },
+        });
+        break;
+      }
       case 'FlatModifier': {
         const ctx = buildRuleContext(actorSd, item);
         const numVal = evaluateValue(rule.value, ctx);
@@ -211,6 +245,7 @@ export function collectRuleElements(rawItems = [], initialRollOptions = [], acto
     weaknesses,
     damageDice,
     grants,
+    strikes,
     rollOptions: Array.from(optionsSet),
   };
 }

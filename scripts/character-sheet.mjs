@@ -519,6 +519,10 @@ export class Pf2eCharacterSheet extends LoomHandlebarsMixin(LoomActorSheet) {
     return 'str';
   }
 
+  _strikeItem(id) {
+    return (this._strikeItems || []).find((s) => s.id === id) || null;
+  }
+
   _weaponRow(preparedDoc, item) {
     const idata = itemData(item);
     const strike0 = buildStrike(preparedDoc, item, { attackIndex: 0 });
@@ -638,6 +642,10 @@ export class Pf2eCharacterSheet extends LoomHandlebarsMixin(LoomActorSheet) {
       };
       weapons.unshift(this._weaponRow(row, unarmedSynthetic));
     }
+    // Rule-element Strikes (claws, jaws...) go right after the unarmed row, or at the end if a real unarmed weapon exists.
+    const strikes = collectRuleElements(items, [], sd).strikes || [];
+    this._strikeItems = strikes;
+    weapons.splice(hasUnarmed ? weapons.length : 1, 0, ...strikes.map((s) => this._weaponRow(row, s)));
 
     const actionItems = items.filter((i) => {
       if (i.type === 'action') return true;
@@ -1369,7 +1377,7 @@ export class Pf2eCharacterSheet extends LoomHandlebarsMixin(LoomActorSheet) {
           traits: ['agile', 'finesse', 'unarmed'],
           description: '',
         },
-      } : (itemId ? this._findItem(itemId) : null);
+      } : (itemId ? (this._strikeItem(itemId) || this._findItem(itemId)) : null);
       if (!item) return;
       await useItemAction(this.document, item, { apply: action === 'action-use' });
       if (action === 'action-use') await this._reloadDocument();
@@ -1755,7 +1763,7 @@ export class Pf2eCharacterSheet extends LoomHandlebarsMixin(LoomActorSheet) {
           agile: true,
           finesse: true,
         },
-      } : (id ? this._findItem(id) : null);
+      } : (id ? (this._strikeItem(id) || this._findItem(id)) : null);
       void rollAttack(this.document, item, num(target?.dataset?.index)).then((rolled) => rolled && this._reloadDocument());
       return;
     }
@@ -1773,7 +1781,7 @@ export class Pf2eCharacterSheet extends LoomHandlebarsMixin(LoomActorSheet) {
           agile: true,
           finesse: true,
         },
-      } : (id ? this._findItem(id) : null);
+      } : (id ? (this._strikeItem(id) || this._findItem(id)) : null);
       void rollDamage(this.document, item, { critical: action === 'roll-damage-crit' });
       return;
     }
