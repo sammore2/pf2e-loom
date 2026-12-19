@@ -7,7 +7,8 @@ import { getConditionModifiers } from './conditions.mjs';
 import { createModifier, resolveModifiers } from './modifiers.mjs';
 import { collectRuleElements } from './rule-elements.mjs';
 import { maxRank } from './progression.mjs';
-import { readValue } from './utils.mjs';
+import { itemsArray, readValue } from './utils.mjs';
+import { alterTraits, derivedRollOptions } from './item-alterations.mjs';
 
 function num(v) {
   const n = Number(v);
@@ -54,7 +55,7 @@ function actorRuleModifiers(actor, sd, extraOptions = []) {
   return collectRuleElements(items, [...situationalOptions(sd), ...extraOptions], sd).modifiers;
 }
 
-const kebab = (s) => String(s || '').toLowerCase().replace(/['’]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+export const kebab = (s) => String(s || '').toLowerCase().replace(/['’]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
 /** Roll options describing the weapon of a Strike (`item:*` predicates). */
 export function strikeOptions(item, idata, ranged) {
@@ -69,6 +70,21 @@ export function strikeOptions(item, idata, ranged) {
   const name = kebab(item?.name);
   if (name) options.push(`item:slug:${name}`, `item:base:${name}`);
   return options;
+}
+
+/**
+ * Weapon data with the traits altered by item rule elements (ItemAlteration, AdjustStrike).
+ * Agile and finesse follow the altered traits; the weapon's own data is not changed.
+ */
+function alteredWeapon(actor, sd, item, idata, { thrown = false, isRanged = false } = {}) {
+  const traits = Array.isArray(idata.traits) ? [...idata.traits] : [];
+  if (idata.agile && !traits.includes('agile')) traits.push('agile');
+  if (idata.finesse && !traits.includes('finesse')) traits.push('finesse');
+  const weapon = { ...idata, traits };
+  const ranged = isWeaponRanged(weapon, { thrown, isRanged });
+  const options = [...situationalOptions(sd), ...strikeOptions(item, weapon, ranged), ...derivedRollOptions(sd)];
+  const altered = alterTraits(item, traits, itemsArray(actor?.items), options);
+  return { ...idata, traits: altered, agile: altered.includes('agile'), finesse: altered.includes('finesse') };
 }
 
 export function isProficiencyWithoutLevel() {
@@ -197,7 +213,7 @@ const isStatBlock = (actor, sd) => actor?.type === 'npc' && !sd.summonerId && !s
  */
 export function buildStrike(actor, item, { attackIndex = 0, withoutLevelOverride = null, extraModifiers = [], thrown = false, isRanged = false } = {}) {
   const sd = actorData(actor);
-  const idata = itemData(item);
+  const idata = alteredWeapon(actor, sd, item, itemData(item), { thrown, isRanged });
   const level = resolveActorLevel(actor);
   const withoutLevel = withoutLevelOverride !== null ? withoutLevelOverride : isProficiencyWithoutLevel();
 
@@ -218,8 +234,6 @@ export function buildStrike(actor, item, { attackIndex = 0, withoutLevelOverride
   }
 
   const traits = Array.isArray(idata.traits) ? [...idata.traits] : [];
-  if (idata.agile && !traits.includes('agile')) traits.push('agile');
-  if (idata.finesse && !traits.includes('finesse')) traits.push('finesse');
 
   const selectors = ['all-checks', 'attack', 'strike', `${attrKey}-checks`];
   if (ranged) selectors.push('ranged-attack');
@@ -245,7 +259,7 @@ export function buildStrike(actor, item, { attackIndex = 0, withoutLevelOverride
  */
 export function buildDamage(actor, item, { critical = false, thrown = false, isRanged = false } = {}) {
   const sd = actorData(actor);
-  const idata = itemData(item);
+  const idata = alteredWeapon(actor, sd, item, itemData(item), { thrown, isRanged });
   let dmgFormula = String(idata.damage || '').trim();
   if (!dmgFormula && idata.damageRolls) {
     const rolls = Object.values(idata.damageRolls).map((r) => r.damage || r.formula).filter(Boolean);

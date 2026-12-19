@@ -17,6 +17,8 @@ import { choose, openEidolon, opensEidolon } from './eidolon.mjs';
 import { openCompanion, opensCompanion } from './companion.mjs';
 import { classActionOptions, classEffectItem } from './class-actions.mjs';
 import { localize } from './i18n.mjs';
+import { kebab } from './checks.mjs';
+import { alterTraits, derivedRollOptions } from './item-alterations.mjs';
 
 // [[/act slug]] → skill and the defense of the target that sets the DC
 const ACT_CHECKS = {
@@ -391,9 +393,11 @@ export async function castSpell(actorId, itemId, { castRank: wantedRank = 0, slo
   const row = prepareActorRow({ ...actor, systemData: JSON.parse(JSON.stringify(actor.systemData || {})), items: itemsArray(actor.items) });
   const sd = row.systemData;
   const sdata = item.system || item.data || {};
-  const traits = Array.isArray(sdata.traits) ? sdata.traits : (sdata.traits?.value || []);
-  const isCantrip = traits.includes('cantrip');
-  const isFocus = traits.includes('focus');
+  const baseTraits = Array.isArray(sdata.traits) ? sdata.traits : (sdata.traits?.value || []);
+  const isCantrip = baseTraits.includes('cantrip');
+  const isFocus = baseTraits.includes('focus');
+  const spellOptions = ['item:type:spell', `item:slug:${kebab(item.name)}`, ...baseTraits.flatMap((t) => [`item:trait:${t}`, `item:${t}`]), ...derivedRollOptions(sd)];
+  const traits = alterTraits(item, baseTraits, itemsArray(actor.items), spellOptions);
   const baseRank = spellRank(sdata);
   const warn = (msg) => window.Loom?.showToast?.(msg, 'warning');
 

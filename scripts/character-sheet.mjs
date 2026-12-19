@@ -529,9 +529,7 @@ export class Pf2eCharacterSheet extends LoomHandlebarsMixin(LoomActorSheet) {
     const strike0 = buildStrike(preparedDoc, item, { attackIndex: 0 });
     const strike1 = buildStrike(preparedDoc, item, { attackIndex: 1 });
     const strike2 = buildStrike(preparedDoc, item, { attackIndex: 2 });
-    const traits = Array.isArray(idata.traits) ? [...idata.traits] : (idata.traits ? [idata.traits] : []);
-    if (idata.agile && !traits.includes('agile')) traits.push('agile');
-    if (idata.finesse && !traits.includes('finesse')) traits.push('finesse');
+    const traits = [...strike0.traits];
     const itemType = getItemType(item);
     return {
       id: item.id,
@@ -543,7 +541,7 @@ export class Pf2eCharacterSheet extends LoomHandlebarsMixin(LoomActorSheet) {
       mapLabels: [`◆ ${fmtMod(strike0.total)}`, `◆ ${fmtMod(strike1.total)}`, `◆ ${fmtMod(strike2.total)}`],
       damage: String(idata.damage || ''),
       traits,
-      agile: !!idata.agile,
+      agile: strike0.traits.includes('agile'),
     };
   }
 
