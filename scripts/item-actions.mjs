@@ -282,8 +282,10 @@ async function dropOtherStances(actorId, uuid) {
   }
 }
 
+const GRANT_PICK = /^\{item\|flags\.(?:system|pf2e)\.rulesSelections\.([\w$-]+)\}$/;
+
 /** Adds a compendium entry to an actor's sheet once, with the temporary Hit Points it grants. */
-export async function addCompendiumItem(actorId, uuid) {
+export async function addCompendiumItem(actorId, uuid, depth = 0) {
   const { api } = window.Loom;
   const [entry, actor] = await Promise.all([
     fetchCompendiumItem(uuid),
@@ -299,6 +301,7 @@ export async function addCompendiumItem(actorId, uuid) {
   }
   const sd = prepareActorRow(actor).systemData;
   const picks = {};
+  const uuids = {};
   const pending = pendingChoices(entry, { items: itemsArray(actor.items), sd });
   if (pending.length) {
     const { chooseFrom } = await import('./eidolon.mjs');
@@ -313,7 +316,9 @@ export async function addCompendiumItem(actorId, uuid) {
       });
       const chosen = await chooseFrom(localize('pf2e.actions.chooseOption', 'Choose an option for {name}', { name: entry.name }), names);
       if (!names.includes(chosen)) return false;
-      picks[flag] = choices[names.indexOf(chosen)].value;
+      const picked = choices[names.indexOf(chosen)];
+      picks[flag] = picked.value;
+      uuids[flag] = picked.uuid;
     }
   }
   const resolved = { ...entry, data: applyChoices(entry.data || {}, picks, entry.name) };
@@ -326,6 +331,11 @@ export async function addCompendiumItem(actorId, uuid) {
     // Temporary HP does not stack: the higher amount stays.
     if (temp > num(sd.hp?.temp)) await api.put(`/actors/${encodeURIComponent(actor.id)}`, { systemData: { hp: { temp } } });
     toast('pf2e.actions.addedToSheet', '{name} added to {actor}.', { name: entry.name, actor: actor.name }, 'success');
+    // A GrantItem of the picked entry (`{item|flags.system.rulesSelections.<flag>}`) adds that entry too.
+    for (const rule of extractRules(entry.data || {})) {
+      const flag = String(rule?.uuid ?? '').match(GRANT_PICK)?.[1];
+      if (rule?.key === 'GrantItem' && uuids[flag] && depth < 3) await addCompendiumItem(actor.id, uuids[flag], depth + 1);
+    }
   } catch (err) {
     console.warn('[pf2e] Could not add the item to the actor:', err);
     toast('pf2e.actions.addFailed', 'No permission to change {actor}.', { actor: actor.name }, 'warning');

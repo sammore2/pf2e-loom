@@ -114,8 +114,9 @@ export async function choose(title, content, buttons) {
   return typeof choice === 'string' && choice !== 'cancel' ? choice : null;
 }
 
-/** The same with a list too long for buttons. */
+/** One of the names: a button each up to 12, a select for a longer list. */
 export async function chooseFrom(title, names) {
+  if (names.length <= 12) return choose(title, document.createElement('div'), names.map((name) => ({ action: name, label: name, variant: 'ghost', callback: () => name })));
   const select = document.createElement('select');
   select.className = 'tat-in';
   for (const name of names) select.add(new Option(name, name));

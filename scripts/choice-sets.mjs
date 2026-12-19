@@ -6,6 +6,7 @@ import { choiceLabel } from './utils.mjs';
 import { RANK_KEYS, SKILL_ABILITIES } from './config.mjs';
 import { isWeaponRanged, itemData, kebab, strikeOptions } from './checks.mjs';
 import { evaluatePredicate } from './predicate.mjs';
+import choiceIndex from './choice-index.json' with { type: 'json' };
 
 export { choiceLabel };
 
@@ -35,6 +36,12 @@ function ownedOptions(item) {
  */
 function objectChoices(spec, items, sd) {
   const { predicate } = spec;
+  if (Array.isArray(spec.filter)) {
+    const entry = choiceIndex[`${spec.itemType ?? 'feat'}:${JSON.stringify(spec.filter)}`];
+    return (entry?.entries ?? [])
+      .filter(([, , level]) => !entry.levelCap || level <= sd.level)
+      .map(([name, uuid]) => ({ label: name, value: spec.slugsAsValues ? kebab(name) : name, uuid }));
+  }
   if (spec.config === 'skills') {
     const options = new Set(Object.keys(SKILL_ABILITIES).map((slug) => {
       const rank = sd.skills?.[slug]?.effectiveRank || sd.skills?.[slug]?.rank || 'U';
@@ -56,7 +63,7 @@ function objectChoices(spec, items, sd) {
 /**
  * The ChoiceSet rules of an item that have choices to pick from. Plain value lists always count. The object forms
  * (`ownedItems`, `attacks`, `config: "skills"`) need the actor: `items` are its items, `sd` its prepared system data,
- * and without `sd` they are ignored. Filters, other configs and choice predicates stay unsupported.
+ * and without `sd` they are ignored. A `filter` picks from the pack index (scripts/choice-index.json). Other configs and choice predicates stay unsupported.
  */
 export function pendingChoices(item, { items = [], sd = null } = {}) {
   const out = [];
