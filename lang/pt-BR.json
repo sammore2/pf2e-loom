@@ -472,6 +472,16 @@
       "created": "{name} criado e vinculado a {summoner}.",
       "failed": "Não deu para criar ou abrir a ficha. Criar exige permissão para criar atores: peça ao Mestre."
     },
+    "alchemy": {
+      "vials": "Frascos versáteis",
+      "noVials": "Nenhum frasco versátil restante.",
+      "choose": "Escolha um item alquímico",
+      "search": "Buscar",
+      "created": "{name} criado. Frascos restantes: {left}.",
+      "failed": "Não foi possível criar o item alquímico. Nenhum frasco foi gasto.",
+      "add": "Adicionar um frasco",
+      "remove": "Remover um frasco"
+    },
     "classActions": {
       "critSuccess": "Sucesso Crítico",
       "success": "Sucesso",

@@ -472,6 +472,16 @@
       "created": "{name} created and linked to {summoner}.",
       "failed": "Could not create or open the sheet. Creating it needs permission to create actors: ask the GM."
     },
+    "alchemy": {
+      "vials": "Versatile vials",
+      "noVials": "No versatile vials left.",
+      "choose": "Choose an alchemical item",
+      "search": "Search",
+      "created": "{name} created. Vials left: {left}.",
+      "failed": "Could not create the alchemical item. No vial was spent.",
+      "add": "Add a vial",
+      "remove": "Remove a vial"
+    },
     "classActions": {
       "critSuccess": "Critical Success",
       "success": "Success",

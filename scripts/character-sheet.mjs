@@ -35,6 +35,7 @@ import { syncSpellPools } from './progression.mjs';
 import { Pf2eItemSheet } from './item-sheet.mjs';
 import { Pf2eCompendiumBrowser } from './compendium-browser.mjs';
 import { sendChatCard } from './chat-card.mjs';
+import { hasVials, vialState } from './alchemy.mjs';
 import { localize } from './i18n.mjs';
 import { collectRuleElements } from './rule-elements.mjs';
 import {
@@ -1056,6 +1057,7 @@ export class Pf2eCharacterSheet extends LoomHandlebarsMixin(LoomActorSheet) {
     return {
       ...context,
       defTiles,
+      vials: hasVials(items) ? vialState(sd) : null,
       acTile,
       saveTiles,
       perceptionTile,
@@ -1716,6 +1718,15 @@ export class Pf2eCharacterSheet extends LoomHandlebarsMixin(LoomActorSheet) {
       await this._saveTurn({ reactionSpent: !this._turnState.reactionSpent });
       return;
     }
+    if (action === 'vials') {
+      const delta = num(target?.dataset?.delta);
+      await this._updateSystemData((sd) => {
+        const { value, max } = vialState(sd);
+        sd.versatileVials = Math.min(max, Math.max(0, value + delta));
+        return sd;
+      });
+      return;
+    }
     if (action === 'new-turn') {
       await this._saveTurn({ spent: 0, reactionSpent: false });
       return;
@@ -2219,6 +2230,10 @@ export class Pf2eCharacterSheet extends LoomHandlebarsMixin(LoomActorSheet) {
       if (!completed) {
         window.Loom?.showToast?.(localize('pf2e.spellcasting.dailyPrepNeedsRest'), 'info');
         return;
+      }
+      // shortcut: Quick Alchemy items last until the next daily preparation, not until the start of the next turn; a turn reset would need to remove them too.
+      for (const i of itemsArray(this.document?.items)) {
+        if ((i.system || i.data || {}).temporary === 'quick-alchemy') await api.delete(`/items/${i.id}`).catch((err) => console.warn('[pf2e] Could not remove a Quick Alchemy item:', err));
       }
       void sendChatCard(this.document, {
         name: this.document?.name || 'PF2E',

@@ -17,6 +17,7 @@ import { choose, openEidolon, opensEidolon } from './eidolon.mjs';
 import { openCompanion, opensCompanion } from './companion.mjs';
 import { classActionOptions, classEffectItem } from './class-actions.mjs';
 import { localize } from './i18n.mjs';
+import { quickAlchemy } from './alchemy.mjs';
 
 // [[/act slug]] → skill and the defense of the target that sets the DC
 const ACT_CHECKS = {
@@ -346,6 +347,7 @@ export async function useItemAction(actor, item, { apply = false } = {}) {
   const paid = apply ? await chooseCost(actor, cost) : cost;
   if (paid === null) return;
   if (apply && !actor.systemData?.summonerId && opensEidolon(item) && !(await openEidolon(actor))) return;
+  if (apply && item.name === 'Quick Alchemy' && !(await quickAlchemy(actor, item))) return;
   const row = prepareActorRow({ ...actor, items: itemsArray(actor?.items) });
   const data = item.system || item.data || {};
   const traits = Array.isArray(data.traits) ? data.traits : (data.traits?.value || []);
