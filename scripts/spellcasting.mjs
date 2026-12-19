@@ -128,6 +128,7 @@ export function restRecovery(sd, { sleepingInArmor = false, worldTime } = {}) {
   const systemData = { hp: { value: current + healed } };
   if (Object.keys(conditionPatch).length) systemData.conditions = conditionPatch;
   if (Number.isFinite(worldTime)) systemData.restedAt = worldTime;
+  systemData.restCount = num(sd.restCount) + 1;
   return { systemData, healed };
 }
 

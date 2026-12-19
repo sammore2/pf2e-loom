@@ -453,6 +453,9 @@
       "applyEffect": "Apply",
       "effectMissing": "Could not load this from the compendium.",
       "alreadyOnSheet": "{name} is already on the sheet.",
+      "usesLeft": "Uses left",
+      "noUsesLeft": "{name} has no uses left. Use it anyway?",
+      "useAnyway": "Use anyway",
       "addedToSheet": "{name} added to {actor}.",
       "addFailed": "No permission to change {actor}.",
       "unlinkedTarget": "{name} is not linked to a sheet, so it cannot hold effects."

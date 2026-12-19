@@ -92,7 +92,7 @@ describe('Rest and daily preparation', () => {
     assert.deepEqual(restRecovery(actor, { worldTime: 0 }), {
       systemData: {
         hp: { value: 14 }, conditions: { doomed: 1, '-=drained': null, '-=fatigued': null },
-        restedAt: 0,
+        restedAt: 0, restCount: 1,
       },
       healed: 8,
     });
@@ -105,7 +105,7 @@ describe('Rest and daily preparation', () => {
     };
     assert.deepEqual(restRecovery(actor, { sleepingInArmor: true }), {
       systemData: {
-        hp: { value: 27 }, conditions: { '-=drained': null, '-=wounded': null, fatigued: true },
+        hp: { value: 27 }, restCount: 1, conditions: { '-=drained': null, '-=wounded': null, fatigued: true },
       },
       healed: 3,
     });

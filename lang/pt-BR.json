@@ -453,6 +453,9 @@
       "applyEffect": "Aplicar",
       "effectMissing": "Não foi possível carregar isso do compêndio.",
       "alreadyOnSheet": "{name} já está na ficha.",
+      "usesLeft": "Usos restantes",
+      "noUsesLeft": "{name} não tem mais usos. Usar mesmo assim?",
+      "useAnyway": "Usar mesmo assim",
       "addedToSheet": "{name} foi para a ficha de {actor}.",
       "addFailed": "Sem permissão para alterar {actor}.",
       "unlinkedTarget": "{name} não está vinculado a uma ficha, então não guarda efeitos."
