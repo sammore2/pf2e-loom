@@ -3,6 +3,9 @@
 // and the item's rules rewritten with the picked values.
 import { extractRules } from './rule-elements.mjs';
 import { choiceLabel } from './utils.mjs';
+import { RANK_KEYS, SKILL_ABILITIES } from './config.mjs';
+import { isWeaponRanged, itemData, kebab, strikeOptions } from './checks.mjs';
+import { evaluatePredicate } from './predicate.mjs';
 
 export { choiceLabel };
 
@@ -14,17 +17,56 @@ const camel = (name) => {
   return [first.toLowerCase(), ...rest.map((w) => w[0].toUpperCase() + w.slice(1))].join('');
 };
 
+const capitalize = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+const traitsOf = (data) => (Array.isArray(data.traits) ? data.traits : (data.traits?.value ?? []));
+
+/** Roll options of an owned item, for the predicate of an ownedItems choice. */
+function ownedOptions(item) {
+  if (item.type === 'weapon') {
+    const idata = itemData(item);
+    return strikeOptions(item, idata, isWeaponRanged(idata));
+  }
+  return [`item:type:${item.type}`, `item:slug:${kebab(item.name)}`, ...traitsOf(itemData(item)).map((t) => `item:trait:${String(t).toLowerCase()}`)];
+}
+
 /**
- * The ChoiceSet rules of an item that list their choices. Choice predicates are ignored, and so is every other
- * form of `choices` (objects, config strings): those stay unsupported.
+ * The choices of an object form of `choices`: the actor's items (`ownedItems`, `attacks`) or its skills (`config: "skills"`).
+ * `{choice|value}` in a predicate stands for the candidate's slug (skills only).
  */
-export function pendingChoices(item) {
+function objectChoices(spec, items, sd) {
+  const { predicate } = spec;
+  if (spec.config === 'skills') {
+    const options = new Set(Object.keys(SKILL_ABILITIES).map((slug) => {
+      const rank = sd.skills?.[slug]?.effectiveRank || sd.skills?.[slug]?.rank || 'U';
+      return `skill:${slug}:rank:${Math.max(0, RANK_KEYS.indexOf(rank))}`;
+    }));
+    return Object.keys(SKILL_ABILITIES)
+      .filter((slug) => !predicate || evaluatePredicate(JSON.parse(JSON.stringify(predicate).replaceAll('{choice|value}', slug)), options))
+      .map((slug) => ({ label: capitalize(slug), value: slug }));
+  }
+  if (spec.ownedItems === true || spec.attacks === true) {
+    const types = spec.attacks === true ? ['weapon'] : (Array.isArray(spec.types) ? spec.types : ['weapon']);
+    return items
+      .filter((i) => types.includes(i?.type) && i.id != null && (!predicate || evaluatePredicate(predicate, ownedOptions(i))))
+      .map((i) => ({ label: i.name, value: i.id }));
+  }
+  return [];
+}
+
+/**
+ * The ChoiceSet rules of an item that have choices to pick from. Plain value lists always count. The object forms
+ * (`ownedItems`, `attacks`, `config: "skills"`) need the actor: `items` are its items, `sd` its prepared system data,
+ * and without `sd` they are ignored. Filters, other configs and choice predicates stay unsupported.
+ */
+export function pendingChoices(item, { items = [], sd = null } = {}) {
   const out = [];
   extractRules(item).forEach((rule, index) => {
-    if (rule?.key !== 'ChoiceSet' || !Array.isArray(rule.choices)) return;
-    const choices = rule.choices
-      .map((c) => (isValue(c) ? { label: String(c), value: c } : isValue(c?.value) ? { label: c.label ?? String(c.value), value: c.value } : null))
-      .filter(Boolean);
+    if (rule?.key !== 'ChoiceSet') return;
+    const choices = Array.isArray(rule.choices)
+      ? rule.choices
+        .map((c) => (isValue(c) ? { label: String(c), value: c } : isValue(c?.value) ? { label: c.label ?? String(c.value), value: c.value } : null))
+        .filter(Boolean)
+      : (sd && rule.choices && typeof rule.choices === 'object' ? objectChoices(rule.choices, items, sd) : []);
     if (!choices.length) return;
     out.push({ index, flag: rule.flag || camel(item?.name), rollOption: rule.rollOption, choices });
   });
