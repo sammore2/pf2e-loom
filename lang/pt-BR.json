@@ -458,7 +458,12 @@
       "useAnyway": "Usar mesmo assim",
       "addedToSheet": "{name} foi para a ficha de {actor}.",
       "addFailed": "Sem permissão para alterar {actor}.",
-      "unlinkedTarget": "{name} não está vinculado a uma ficha, então não guarda efeitos."
+      "unlinkedTarget": "{name} não está vinculado a uma ficha, então não guarda efeitos.",
+      "strikeButton": "Golpe",
+      "chooseWeapon": "Golpear com qual arma?",
+      "firstAttack": "1º ataque",
+      "secondAttack": "2º ataque",
+      "thirdAttack": "3º ataque"
     },
     "eidolon": {
       "chooseType": "Escolha seu eidolon",

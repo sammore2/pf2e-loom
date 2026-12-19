@@ -3,6 +3,7 @@ import { localize } from './i18n.mjs';
 import { collectRuleElements } from './rule-elements.mjs';
 import { resolveActorPortrait, currentTargetIds, loadHolder, withRemovedConditions } from './utils.mjs';
 import { rollAttack, rollDamage, rollSpellAttack, rollSpellDamage, rollSpellSave } from './roll-engine.mjs';
+import { UNARMED_STRIKE } from './strike-actions.mjs';
 import {
   applyIncomingDamage,
   applyHealingToActor,
@@ -612,7 +613,7 @@ export async function rollDamageFromCard(btn) {
   const actor = await window.Loom.api.get(`/actors/${encodeURIComponent(actorId)}?populate=true`).catch(() => null);
   const items = Array.isArray(actor?.items) ? actor.items : (actor?.items?.contents || []);
   const item = itemId === '__unarmed__'
-    ? { id: itemId, name: localize('pf2e.sheets.unarmedStrike', 'Unarmed Strike'), type: 'weapon', system: { category: 'unarmed', damage: '1d4', damageType: 'bludgeoning', traits: ['agile', 'finesse', 'unarmed'], agile: true, finesse: true } }
+    ? UNARMED_STRIKE(localize('pf2e.sheets.unarmedStrike', 'Unarmed Strike'))
     // Strikes granted by feats and effects exist only as rules, not as items
     : items.find((i) => i.id === itemId) || collectRuleElements(items, [], actor?.systemData).strikes.find((s) => s.id === itemId);
   if (!actor || !item) {

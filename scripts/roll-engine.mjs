@@ -171,7 +171,7 @@ function parseRangeFt(item) {
 }
 
 /** Weapon attack: uses the single buildStrike pipeline. */
-export async function rollAttack(actor, item, attackIndex = 0) {
+export async function rollAttack(actor, item, attackIndex = 0, { free = false } = {}) {
   if (!actor || !item) return null;
   const prepActor = getPreparedActor(actor);
   const strike = buildStrike(prepActor, item, { attackIndex });
@@ -199,7 +199,8 @@ export async function rollAttack(actor, item, attackIndex = 0) {
       breakdown: strike.breakdown,
     },
   });
-  if (rolled) await spendActions(actor, '1');
+  // An ability that makes its Strikes has already paid for them
+  if (rolled && !free) await spendActions(actor, '1');
   return rolled;
 }
 
