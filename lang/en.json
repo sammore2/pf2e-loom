@@ -422,6 +422,7 @@
     "actions": {
       "stride": "Stride",
       "strideDesc": "Move up to your Speed.",
+      "chooseOption": "Choose an option for {name}",
       "step": "Step",
       "stepDesc": "Move 5 feet without triggering reactions.",
       "strike": "Strike",

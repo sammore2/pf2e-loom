@@ -5,6 +5,7 @@ import { SAVE_KEYS, SKILL_ABILITIES } from './config.mjs';
 import { currentTargetIds, getItemType, itemsArray, loadHolder, num, readActionCost, readDescription, readValue } from './utils.mjs';
 import { evaluateValue } from './formula.mjs';
 import { buildRuleContext, extractRules } from './rule-elements.mjs';
+import { applyChoices, choiceLabel, pendingChoices } from './choice-sets.mjs';
 import { prepareActorRow } from './prepare-data.mjs';
 import { consumeSpellResource, heightenSpell, spellRank, validateSpellCast } from './spellcasting.mjs';
 import { chooseCost, spendActions } from './turn-actions.mjs';
@@ -271,11 +272,24 @@ export async function addCompendiumItem(actorId, uuid) {
     toast('pf2e.actions.alreadyOnSheet', '{name} is already on the sheet.', { name: entry.name });
     return;
   }
+  const picks = {};
+  const pending = pendingChoices(entry);
+  if (pending.length) {
+    const { chooseFrom } = await import('./eidolon.mjs');
+    for (const { flag, choices } of pending) {
+      const labels = choices.map((c) => choiceLabel(c));
+      const names = choices.map((c, i) => (labels.filter((l) => l === labels[i]).length > 1 ? `${labels[i]} (${c.value})` : labels[i]));
+      const chosen = await chooseFrom(localize('pf2e.actions.chooseOption', 'Choose an option for {name}', { name: entry.name }), names);
+      if (!names.includes(chosen)) return;
+      picks[flag] = choices[names.indexOf(chosen)].value;
+    }
+  }
+  const resolved = { ...entry, data: applyChoices(entry.data || {}, picks, entry.name) };
   try {
-    await api.post(`/actors/${encodeURIComponent(actor.id)}/items`, { name: entry.name, type: entry.type, imgUrl: entry.imgUrl || '', data: entry.data || {} });
+    await api.post(`/actors/${encodeURIComponent(actor.id)}/items`, { name: entry.name, type: entry.type, imgUrl: entry.imgUrl || '', data: resolved.data });
     const sd = prepareActorRow(actor).systemData;
-    const ctx = buildRuleContext(sd, entry);
-    const temp = Math.max(0, ...extractRules(entry).filter((r) => r?.key === 'TempHP').map((r) => evaluateValue(r.value, ctx) ?? 0));
+    const ctx = buildRuleContext(sd, resolved);
+    const temp = Math.max(0, ...extractRules(resolved).filter((r) => r?.key === 'TempHP').map((r) => evaluateValue(r.value, ctx) ?? 0));
     // Temporary HP does not stack: the higher amount stays.
     if (temp > num(sd.hp?.temp)) await api.put(`/actors/${encodeURIComponent(actor.id)}`, { systemData: { hp: { temp } } });
     toast('pf2e.actions.addedToSheet', '{name} added to {actor}.', { name: entry.name, actor: actor.name }, 'success');
