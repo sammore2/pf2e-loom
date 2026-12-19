@@ -14,6 +14,7 @@ import { recordUse, usesLeft } from './item-uses.mjs';
 import { rollAttack, rollCheck, rollPerception, rollSkill, spellDamageParts } from './roll-engine.mjs';
 import { renderSpellSaveBar, sendChatCard } from './chat-card.mjs';
 import { choose, openEidolon, opensEidolon } from './eidolon.mjs';
+import { spellstrike } from './spellstrike.mjs';
 import { openCompanion, opensCompanion } from './companion.mjs';
 import { classActionOptions, classEffectItem } from './class-actions.mjs';
 import { localize } from './i18n.mjs';
@@ -195,7 +196,7 @@ export function renderItemButtons(actor, item, { effectsOnly = false } = {}) {
   let saves = '';
   if (!effectsOnly) {
     // Abilities that tell their user to make Strikes get one button per Strike, before the rest
-    const strikes = ['action', 'feat'].includes(getItemType(item)) ? readStrikes(sourceText(item)) : null;
+    const strikes = ['action', 'feat'].includes(getItemType(item)) && item?.name !== 'Spellstrike' ? readStrikes(sourceText(item)) : null;
     for (let i = 0; strikes && i < strikes.count; i++) {
       buttons.push(button({ ...base, act: 'strike', kind: strikes.kind }, `⚔️ ${localize('pf2e.actions.strikeButton', 'Strike')}${strikes.count > 1 ? ` ${i + 1}` : ''}`));
     }
@@ -346,6 +347,7 @@ export async function useItemAction(actor, item, { apply = false } = {}) {
   const paid = apply ? await chooseCost(actor, cost) : cost;
   if (paid === null) return;
   if (apply && !actor.systemData?.summonerId && opensEidolon(item) && !(await openEidolon(actor))) return;
+  if (apply && item.name === 'Spellstrike' && (await spellstrike(actor)) !== true) return;
   const row = prepareActorRow({ ...actor, items: itemsArray(actor?.items) });
   const data = item.system || item.data || {};
   const traits = Array.isArray(data.traits) ? data.traits : (data.traits?.value || []);
@@ -364,6 +366,7 @@ export async function useItemAction(actor, item, { apply = false } = {}) {
   });
   if (!apply) return;
   await spendActions(actor, paid);
+  if (item.name === 'Recharge Spellstrike') await window.Loom.api.put(`/actors/${encodeURIComponent(actor.id)}`, { systemData: { spellstrikeSpent: false } });
   if (uses) {
     // Only a failure to record is logged: the actions are already spent.
     const saved = recordUse(frequency, actor.systemData?.itemUses?.[item.id], usesCtx);
@@ -382,12 +385,13 @@ export async function useItemAction(actor, item, { apply = false } = {}) {
 /**
  * Casts a spell: pays its slot or Focus Point and its actions, then posts the card that rolls the rest.
  * `slot` is the prepared slot that was clicked; without it a prepared caster uses the first one holding the spell.
+ * `free` is the Spellstrike cast: no actions are asked for or spent. Returns true only when the spell was cast.
  */
-export async function castSpell(actorId, itemId, { castRank: wantedRank = 0, slot = null } = {}) {
+export async function castSpell(actorId, itemId, { castRank: wantedRank = 0, slot = null, free = false } = {}) {
   const { api } = window.Loom;
   const actor = await api.get(`/actors/${encodeURIComponent(actorId)}?populate=true`).catch(() => null);
   const item = itemsArray(actor?.items).find((i) => String(i.id) === String(itemId));
-  if (!item) return;
+  if (!item) return false;
   const row = prepareActorRow({ ...actor, systemData: JSON.parse(JSON.stringify(actor.systemData || {})), items: itemsArray(actor.items) });
   const sd = row.systemData;
   const sdata = item.system || item.data || {};
@@ -412,7 +416,7 @@ export async function castSpell(actorId, itemId, { castRank: wantedRank = 0, slo
     }
     if (!used) {
       warn(localize(slot ? 'pf2e.spellcasting.slotAlreadyExpended' : 'pf2e.spellcasting.prepareFirst', 'Prepare {name} in a free slot first.', { name: item.name }));
-      return;
+      return false;
     }
     castRank = used.rank;
   }
@@ -423,10 +427,10 @@ export async function castSpell(actorId, itemId, { castRank: wantedRank = 0, slo
     warn(validation.reason === 'insufficient-focus'
       ? localize('pf2e.spellcasting.insufficientFocus', 'Cannot cast {name}: Not enough Focus Points.', { name: item.name })
       : localize('pf2e.spellcasting.slotDepleted', 'Cannot cast {name}: No Rank {rank} spell slots remaining.', { name: item.name, rank: castRank }));
-    return;
+    return false;
   }
-  const cost = await chooseCost(actor, readActionCost(sdata) || '2');
-  if (cost === null) return;
+  const cost = free ? '' : await chooseCost(actor, readActionCost(sdata) || '2');
+  if (cost === null) return false;
 
   const { systemData: paid, resourceType } = consumeSpellResource(sd, item, opts);
   let note = localize('pf2e.spellcasting.cantripCast', 'Cast Cantrip {name}.', { name: item.name });
@@ -442,7 +446,7 @@ export async function castSpell(actorId, itemId, { castRank: wantedRank = 0, slo
       ? localize('pf2e.spellcasting.focusCast', 'Cast Focus Spell {name} (1 Focus Point spent, {remaining} remaining).', { name: item.name, remaining: num(paid.focus?.value) })
       : localize('pf2e.spellcasting.slotCast', 'Cast {name} using Rank {rank} slot ({remaining} slots remaining).', { name: item.name, rank: castRank, remaining: num(paid.spellSlots?.[castRank]?.value) });
   }
-  await spendActions(actor, cost);
+  if (!free) await spendActions(actor, cost);
 
   const heightened = heightenSpell(sdata, castRank);
   const save = heightened.defense?.save;
@@ -477,12 +481,18 @@ export async function castSpell(actorId, itemId, { castRank: wantedRank = 0, slo
     extraHtml: bar + renderItemButtons(row, item, { effectsOnly: true }),
   });
 
+  // A conflux spell that takes actions recharges a spent Spellstrike
+  if (!free && traits.includes('conflux') && actor.systemData?.spellstrikeSpent && /^\d/.test(String(cost))) {
+    await api.put(`/actors/${encodeURIComponent(actor.id)}`, { systemData: { spellstrikeSpent: false } });
+    toast('pf2e.spellstrike.recharged', 'Spellstrike recharged.', {}, 'success');
+  }
   if (Array.isArray(sdata.effects) && sdata.effects.length) {
     const { applySpellOrItemEffects } = await import('./effects.mjs');
     void applySpellOrItemEffects(actor, item);
   }
   const range = Number(String(readValue(sdata.range)).match(/[\d.]+/)?.[0]);
   window.Loom.itemUsed?.(actor.id, item.id, range > 0 ? { range } : undefined);
+  return true;
 }
 
 /** Click on one of the buttons made by renderItemButtons. */

@@ -491,6 +491,16 @@
       "indomitable": "Indomitable",
       "chooseSpec": "Choose a specialization"
     },
+    "spellstrike": {
+      "title": "Spellstrike",
+      "spell": "Spell",
+      "weapon": "Weapon",
+      "noSpells": "No spell can be used with Spellstrike now.",
+      "spent": "Spellstrike is spent. Recharge it or use it anyway?",
+      "recharge": "Recharge (◆)",
+      "useAnyway": "Use anyway",
+      "recharged": "Spellstrike recharged."
+    },
     "exploration": {
       "none": "— None —",
       "avoidNotice": "Avoid Notice (Stealth)",

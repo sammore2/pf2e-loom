@@ -163,6 +163,9 @@ export function dailyPreparation(inputSd) {
     sd.focus.value = num(sd.focus.max);
   }
 
+  // Spellstrike recharges each day
+  if (sd.spellstrikeSpent !== undefined) sd.spellstrikeSpent = false;
+
   return { systemData: sd };
 }
 

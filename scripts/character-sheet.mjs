@@ -688,7 +688,7 @@ export class Pf2eCharacterSheet extends LoomHandlebarsMixin(LoomActorSheet) {
         requirements,
         hasRoll,
         hasDamage,
-        usesLabel: uses ? `${uses.left}/${uses.max}` : '',
+        usesLabel: i.name === 'Spellstrike' ? (sd.spellstrikeSpent ? '0/1' : '1/1') : (uses ? `${uses.left}/${uses.max}` : ''),
       };
     });
 
