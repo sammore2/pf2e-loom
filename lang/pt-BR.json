@@ -512,6 +512,20 @@
       "useAnyway": "Usar mesmo assim",
       "recharged": "Spellstrike recarregado."
     },
+    "blast": {
+      "title": "Rajada Elemental",
+      "element": "Elemento",
+      "reach": "Alcance",
+      "melee": "Corpo a corpo",
+      "ranged": "À distância",
+      "actions": "Ações",
+      "air": "Ar",
+      "earth": "Terra",
+      "fire": "Fogo",
+      "metal": "Metal",
+      "water": "Água",
+      "wood": "Madeira"
+    },
     "exploration": {
       "none": "— Nenhuma —",
       "avoidNotice": "Evitar Notar (Furtividade)",

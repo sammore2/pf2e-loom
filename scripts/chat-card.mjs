@@ -5,6 +5,7 @@ import { applyDegreeAdjustments } from './degree-adjustments.mjs';
 import { resolveActorPortrait, currentTargetIds, loadHolder, withRemovedConditions } from './utils.mjs';
 import { rollAttack, rollDamage, rollSpellAttack, rollSpellDamage, rollSpellSave } from './roll-engine.mjs';
 import { UNARMED_STRIKE } from './strike-actions.mjs';
+import { blastFromId } from './elemental-blast.mjs';
 import {
   applyIncomingDamage,
   applyHealingToActor,
@@ -617,7 +618,7 @@ export async function rollDamageFromCard(btn) {
   const item = itemId === '__unarmed__'
     ? UNARMED_STRIKE(localize('pf2e.sheets.unarmedStrike', 'Unarmed Strike'))
     // Strikes granted by feats and effects exist only as rules, not as items
-    : items.find((i) => i.id === itemId) || collectRuleElements(items, [], actor?.systemData).strikes.find((s) => s.id === itemId);
+    : items.find((i) => i.id === itemId) || collectRuleElements(items, [], actor?.systemData).strikes.find((s) => s.id === itemId) || blastFromId(itemId, actor?.systemData, Number(actor?.systemData?.level));
   if (!actor || !item) {
     window.Loom?.showToast?.(localize('pf2e.chat.damageSourceMissing', 'Could not find the attacker or the weapon/spell on the sheet.'), 'warning');
     return;

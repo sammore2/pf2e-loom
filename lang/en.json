@@ -512,6 +512,20 @@
       "useAnyway": "Use anyway",
       "recharged": "Spellstrike recharged."
     },
+    "blast": {
+      "title": "Elemental Blast",
+      "element": "Element",
+      "reach": "Reach",
+      "melee": "Melee",
+      "ranged": "Ranged",
+      "actions": "Actions",
+      "air": "Air",
+      "earth": "Earth",
+      "fire": "Fire",
+      "metal": "Metal",
+      "water": "Water",
+      "wood": "Wood"
+    },
     "exploration": {
       "none": "— None —",
       "avoidNotice": "Avoid Notice (Stealth)",

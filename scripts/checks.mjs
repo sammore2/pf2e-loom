@@ -315,8 +315,10 @@ export function buildDamage(actor, item, { critical = false, thrown = false, isR
   if (extraNormalDice.length > 0) {
     formula = `${formula} + ${extraNormalDice.join(' + ')}`;
   }
-  if (resolved.total !== 0) {
-    formula = `${formula} ${resolved.total >= 0 ? '+' : '-'} ${Math.abs(resolved.total)}`;
+  // damageBonus: a flat bonus of the weapon, e.g. the status bonus of an Elemental Blast with 2 actions
+  const flat = resolved.total + num(idata.damageBonus);
+  if (flat !== 0) {
+    formula = `${formula} ${flat >= 0 ? '+' : '-'} ${Math.abs(flat)}`;
   }
 
   if (critical) {
