@@ -2237,7 +2237,7 @@ export class Pf2eCharacterSheet extends LoomHandlebarsMixin(LoomActorSheet) {
         window.Loom?.showToast?.(localize('pf2e.spellcasting.dailyPrepNeedsRest'), 'info');
         return;
       }
-      // shortcut: Quick Alchemy items last until the next daily preparation, not until the start of the next turn; a turn reset would need to remove them too.
+      // shortcut: Quick Alchemy items also expire at the start of a linked actor's turn (applyTurnStart in pf2e.mjs); an unlinked cast has no item list there, so it keeps them until this daily preparation.
       for (const i of itemsArray(this.document?.items)) {
         if ((i.system || i.data || {}).temporary === 'quick-alchemy') await api.delete(`/items/${i.id}`).catch((err) => console.warn('[pf2e] Could not remove a Quick Alchemy item:', err));
       }
