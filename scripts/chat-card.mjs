@@ -262,6 +262,9 @@ export function renderPf2eRollCard(roll, esc) {
   // RollTwice rules that applied to the roll (shown even without a DC)
   for (const r of roll?.meta?.rollTwice || []) degreeHtml += `<div class="pf2e-roll-breakdown-note">🎲×2 ${safeEsc(r.source)}</div>`;
 
+  // Critical specialization of the weapon group applies on a critical hit only
+  if (evaluation.degree === 'critSuccess' && meta.critSpec) degreeHtml += `<div class="pf2e-roll-breakdown-note">★ ${safeEsc(meta.critSpec)}</div>`;
+
   // Basic save: the card states how much of the damage this target takes
   let basicNote = '';
   if (meta.isSpellSave && meta.basic && evaluation.degree) {

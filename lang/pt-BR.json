@@ -391,6 +391,15 @@
       "check": "Teste",
       "roll": "Rolar"
     },
+    "critSpec": {
+      "axe": "Crítico: o alvo fica desequilibrado até o início do próximo turno.",
+      "bow": "Crítico: o tiro perfura e deixa o alvo sangrando.",
+      "brawling": "Crítico: o alvo é empurrado 1,5 m para trás.",
+      "hammer": "Crítico: o alvo é derrubado (caído).",
+      "knife": "Crítico: o ferimento continua sangrando no alvo.",
+      "spear": "Crítico: o alvo é empurrado 3 m para trás.",
+      "sword": "Crítico: o alvo fica desequilibrado até o início do próximo turno."
+    },
     "reload": {
       "button": "Recarregar",
       "empty": "Sem munição carregada: recarregue primeiro."

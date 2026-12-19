@@ -1,6 +1,6 @@
 import { SKILL_ABILITIES, SAVE_KEYS } from './config.mjs';
 import { multipleAttackPenalty } from './rules.mjs';
-import { buildStrike, buildDamage } from './checks.mjs';
+import { buildStrike, buildDamage, isWeaponRanged, itemData, strikeOptions } from './checks.mjs';
 import { reloadState } from './reload.mjs';
 import { prepareActorRow } from './prepare-data.mjs';
 import { localize } from './i18n.mjs';
@@ -197,6 +197,12 @@ export async function rollAttack(actor, item, attackIndex = 0, { free = false } 
   const prepActor = getPreparedActor(actor);
   const strike = buildStrike(prepActor, item, { attackIndex });
   const range = parseRangeFt(item);
+  // Critical specialization of the weapon's group, matched on the weapon's own strike options
+  const weapon = itemData(item);
+  const weaponOptions = [...(actorData(prepActor).derived?.rollOptions || []), ...strikeOptions(item, weapon, isWeaponRanged(weapon))];
+  const critSpec = collectRuleElements(Array.isArray(prepActor.items) ? prepActor.items : [], weaponOptions, actorData(prepActor)).critSpecs
+    .find((s) => weaponOptions.includes(`item:group:${s.group}`));
+  const critText = critSpec ? localize(`pf2e.critSpec.${critSpec.group}`, '') : '';
 
   const parts = [
     { label: 'Base', value: strike.base },
@@ -218,6 +224,7 @@ export async function rollAttack(actor, item, attackIndex = 0, { free = false } 
       ...(range ? { range } : {}),
       traits: strike.traits,
       breakdown: strike.breakdown,
+      ...(critText ? { critSpec: critText } : {}),
     },
   });
   // An ability that makes its Strikes has already paid for them

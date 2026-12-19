@@ -391,6 +391,15 @@
       "check": "Check",
       "roll": "Roll"
     },
+    "critSpec": {
+      "axe": "Crit: the target is off-balance until the start of its next turn.",
+      "bow": "Crit: the shot pierces and leaves the target bleeding.",
+      "brawling": "Crit: the target is pushed 5 feet back.",
+      "hammer": "Crit: the target is knocked prone.",
+      "knife": "Crit: the wound keeps bleeding on the target.",
+      "spear": "Crit: the target is pushed 10 feet back.",
+      "sword": "Crit: the target is off-balance until the start of its next turn."
+    },
     "reload": {
       "button": "Reload",
       "empty": "No round loaded: reload first."

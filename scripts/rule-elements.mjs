@@ -205,6 +205,7 @@ export function collectRuleElements(rawItems = [], initialRollOptions = [], acto
   const strikes = [];
   const mapRules = [];
   const rollTwice = [];
+  const critSpecs = [];
 
   // Phase 2: functional elements evaluated against the full option set.
   for (const entry of ruleEntries) {
@@ -376,6 +377,13 @@ export function collectRuleElements(rawItems = [], initialRollOptions = [], acto
         break;
       }
 
+      case 'CriticalSpecialization': {
+        // Shown as `pf2e.critSpec.<group>`; a rule without a group has no text
+        const group = String(rule.group || '').trim().toLowerCase();
+        if (group) critSpecs.push({ group });
+        break;
+      }
+
       default:
         // Other rule element keys (ItemAlteration, ChoiceSet, ...) are ignored for now.
         break;
@@ -425,6 +433,7 @@ export function collectRuleElements(rawItems = [], initialRollOptions = [], acto
     toggles,
     mapRules,
     rollTwice,
+    critSpecs,
     rollOptions: Array.from(optionsSet),
   };
 }
