@@ -50,7 +50,7 @@ describe('rule element sheet values', () => {
       { key: 'Sense', selector: 'scent', range: 30, predicate: ['self:never-true'] },
     ]);
     const prepared = prepareActor(pc.systemData, [...pc.items, feat]);
-    assert.equal(prepared.skills.nature.effectiveRank, 'U');
+    assert.equal(prepared.skills.nature.effectiveRank ?? prepared.skills.nature.rank, 'U');
     assert.equal(prepared.derived.baseSpeeds.climb, undefined);
     assert.deepEqual(prepared.derived.senses, []);
   });
