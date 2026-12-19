@@ -15,6 +15,7 @@ import { rollAttack, rollCheck, rollPerception, rollSkill, spellDamageParts } fr
 import { renderSpellSaveBar, sendChatCard } from './chat-card.mjs';
 import { choose, openEidolon, opensEidolon } from './eidolon.mjs';
 import { spellstrike } from './spellstrike.mjs';
+import { elementalBlast } from './elemental-blast.mjs';
 import { openCompanion, opensCompanion } from './companion.mjs';
 import { classActionOptions, classEffectItem } from './class-actions.mjs';
 import { localize } from './i18n.mjs';
@@ -199,7 +200,7 @@ export function renderItemButtons(actor, item, { effectsOnly = false } = {}) {
   let saves = '';
   if (!effectsOnly) {
     // Abilities that tell their user to make Strikes get one button per Strike, before the rest
-    const strikes = ['action', 'feat'].includes(getItemType(item)) && item?.name !== 'Spellstrike' ? readStrikes(sourceText(item)) : null;
+    const strikes = ['action', 'feat'].includes(getItemType(item)) && item?.name !== 'Spellstrike' && item?.name !== 'Elemental Blast' ? readStrikes(sourceText(item)) : null;
     for (let i = 0; strikes && i < strikes.count; i++) {
       buttons.push(button({ ...base, act: 'strike', kind: strikes.kind }, `⚔️ ${localize('pf2e.actions.strikeButton', 'Strike')}${strikes.count > 1 ? ` ${i + 1}` : ''}`));
     }
@@ -347,6 +348,7 @@ export async function useItemAction(actor, item, { apply = false } = {}) {
       { action: 'use', label: localize('pf2e.actions.useAnyway', 'Use anyway'), variant: 'primary', callback: () => 'use' },
     ]))) return;
   }
+  if (apply && ['action', 'feat'].includes(itemType) && item.name === 'Elemental Blast') return elementalBlast(actor);
   const paid = apply ? await chooseCost(actor, cost) : cost;
   if (paid === null) return;
   if (apply && !actor.systemData?.summonerId && opensEidolon(item) && !(await openEidolon(actor))) return;
