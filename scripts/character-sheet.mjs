@@ -28,7 +28,8 @@ import {
 } from './roll-engine.mjs';
 import { actionGlyph, castSpell, useItemAction } from './item-actions.mjs';
 import { linksSheet, openLinkedSheet } from './companion.mjs';
-import { readTurn, spendActions, turnState } from './turn-actions.mjs';
+import { findTurn, readTurn, spendActions, turnState } from './turn-actions.mjs';
+import { readTrigger, usesLeft } from './item-uses.mjs';
 import { resolveItemIcon, standardActionIcon } from './item-icons.mjs';
 import { syncSpellPools } from './progression.mjs';
 import { Pf2eItemSheet } from './item-sheet.mjs';
@@ -647,6 +648,7 @@ export class Pf2eCharacterSheet extends LoomHandlebarsMixin(LoomActorSheet) {
     this._strikeItems = strikes;
     weapons.splice(hasUnarmed ? weapons.length : 1, 0, ...strikes.map((s) => this._weaponRow(row, s)));
 
+    const turnKey = (await findTurn(this.document?.id))?.key;
     const actionItems = items.filter((i) => {
       if (i.type === 'action') return true;
       if (i.type === 'feat') {
@@ -663,10 +665,11 @@ export class Pf2eCharacterSheet extends LoomHandlebarsMixin(LoomActorSheet) {
       const dc = isys.dc || '';
       const damage = isys.damage || '';
       const damageType = isys.damageType || '';
-      const trigger = isys.trigger || '';
+      const trigger = isys.trigger || readTrigger(i);
       const requirements = isys.requirements || '';
       const hasRoll = checkType !== 'none' || Boolean(formula);
       const hasDamage = Boolean(damage);
+      const uses = usesLeft(isys.frequency, sd.itemUses?.[i.id], { sd, now: window.Loom?.time?.now, turnKey });
       return {
         id: i.id,
         name: i.name,
@@ -685,6 +688,7 @@ export class Pf2eCharacterSheet extends LoomHandlebarsMixin(LoomActorSheet) {
         requirements,
         hasRoll,
         hasDamage,
+        usesLabel: uses ? `${uses.left}/${uses.max}` : '',
       };
     });
 

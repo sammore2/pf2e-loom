@@ -8,10 +8,11 @@ import { buildRuleContext, extractRules } from './rule-elements.mjs';
 import { applyChoices, choiceLabel, pendingChoices } from './choice-sets.mjs';
 import { prepareActorRow } from './prepare-data.mjs';
 import { consumeSpellResource, heightenSpell, spellRank, validateSpellCast } from './spellcasting.mjs';
-import { chooseCost, spendActions } from './turn-actions.mjs';
+import { chooseCost, findTurn, spendActions } from './turn-actions.mjs';
+import { recordUse, usesLeft } from './item-uses.mjs';
 import { rollCheck, rollPerception, rollSkill, spellDamageParts } from './roll-engine.mjs';
 import { renderSpellSaveBar, sendChatCard } from './chat-card.mjs';
-import { openEidolon, opensEidolon } from './eidolon.mjs';
+import { choose, openEidolon, opensEidolon } from './eidolon.mjs';
 import { openCompanion, opensCompanion } from './companion.mjs';
 import { classActionOptions, classEffectItem } from './class-actions.mjs';
 import { localize } from './i18n.mjs';
@@ -257,6 +258,19 @@ export async function fetchCompendiumItem(uuid) {
 
 const toast = (key, fallback, vars, type = 'info') => window.Loom?.showToast?.(localize(key, fallback, vars), type);
 
+/** Stances replace each other: once the new one is on the sheet, the other `Stance: ` effects go. */
+async function dropOtherStances(actorId, uuid) {
+  const { api } = window.Loom;
+  const [entry, actor] = await Promise.all([
+    fetchCompendiumItem(uuid),
+    api.get(`/actors/${encodeURIComponent(actorId)}?populate=true`).catch(() => null),
+  ]);
+  for (const i of itemsArray(actor?.items)) {
+    if (i.type !== 'effect' || !String(i.name).startsWith('Stance: ') || i.name === entry?.name) continue;
+    await api.delete(`/items/${i.id}`).catch((err) => console.warn('[pf2e] Could not remove the other stance:', err));
+  }
+}
+
 /** Adds a compendium entry to an actor's sheet once, with the temporary Hit Points it grants. */
 export async function addCompendiumItem(actorId, uuid) {
   const { api } = window.Loom;
@@ -266,11 +280,11 @@ export async function addCompendiumItem(actorId, uuid) {
   ]);
   if (!entry || !actor) {
     toast('pf2e.actions.effectMissing', 'Could not load this from the compendium.', {}, 'warning');
-    return;
+    return false;
   }
   if (itemsArray(actor.items).some((i) => i.type === entry.type && i.name === entry.name)) {
     toast('pf2e.actions.alreadyOnSheet', '{name} is already on the sheet.', { name: entry.name });
-    return;
+    return true;
   }
   const picks = {};
   const pending = pendingChoices(entry);
@@ -280,13 +294,15 @@ export async function addCompendiumItem(actorId, uuid) {
       const labels = choices.map((c) => choiceLabel(c));
       const names = choices.map((c, i) => (labels.filter((l) => l === labels[i]).length > 1 ? `${labels[i]} (${c.value})` : labels[i]));
       const chosen = await chooseFrom(localize('pf2e.actions.chooseOption', 'Choose an option for {name}', { name: entry.name }), names);
-      if (!names.includes(chosen)) return;
+      if (!names.includes(chosen)) return false;
       picks[flag] = choices[names.indexOf(chosen)].value;
     }
   }
   const resolved = { ...entry, data: applyChoices(entry.data || {}, picks, entry.name) };
+  let added = false;
   try {
     await api.post(`/actors/${encodeURIComponent(actor.id)}/items`, { name: entry.name, type: entry.type, imgUrl: entry.imgUrl || '', data: resolved.data });
+    added = true;
     const sd = prepareActorRow(actor).systemData;
     const ctx = buildRuleContext(sd, resolved);
     const temp = Math.max(0, ...extractRules(resolved).filter((r) => r?.key === 'TempHP').map((r) => evaluateValue(r.value, ctx) ?? 0));
@@ -297,6 +313,7 @@ export async function addCompendiumItem(actorId, uuid) {
     console.warn('[pf2e] Could not add the item to the actor:', err);
     toast('pf2e.actions.addFailed', 'No permission to change {actor}.', { actor: actor.name }, 'warning');
   }
+  return added;
 }
 
 const newCastKey = () => `${Date.now()}-${Math.random().toString(36).slice(2)}`;
@@ -309,6 +326,13 @@ export async function useItemAction(actor, item, { apply = false } = {}) {
   const itemType = getItemType(item);
   const isPassive = readValue((item.system || item.data)?.actionType) === 'passive';
   const cost = readActionCost(item.system || item.data || {}) || (itemType === 'action' && !isPassive ? '1' : '');
+  // A use that is out (or past the limit) is asked about before anything is paid or posted; untrackable uses ask nothing.
+  const frequency = (item.system || item.data || {}).frequency;
+  const usesCtx = apply && frequency ? { sd: actor.systemData || {}, now: window.Loom?.time?.now, turnKey: (await findTurn(actor.id))?.key } : null;
+  const uses = usesCtx ? usesLeft(frequency, actor.systemData?.itemUses?.[item.id], usesCtx) : null;
+  if (uses?.left <= 0 && !(await choose(item.name, localize('pf2e.actions.noUsesLeft', '{name} has no uses left. Use it anyway?', { name: item.name }), [
+    { action: 'use', label: localize('pf2e.actions.useAnyway', 'Use anyway'), variant: 'primary', callback: () => 'use' },
+  ]))) return;
   const paid = apply ? await chooseCost(actor, cost) : cost;
   if (paid === null) return;
   if (apply && !actor.systemData?.summonerId && opensEidolon(item) && !(await openEidolon(actor))) return;
@@ -330,9 +354,19 @@ export async function useItemAction(actor, item, { apply = false } = {}) {
   });
   if (!apply) return;
   await spendActions(actor, paid);
+  if (uses) {
+    // Only a failure to record is logged: the actions are already spent.
+    const saved = recordUse(frequency, actor.systemData?.itemUses?.[item.id], usesCtx);
+    await window.Loom.api.put(`/actors/${encodeURIComponent(actor.id)}`, { systemData: { itemUses: { [item.id]: saved } } })
+      .catch((err) => console.warn('[pf2e] Could not record the use:', err));
+  }
   window.Loom?.itemUsed?.(actor.id, item.id);
   if (opensCompanion(item)) await openCompanion(actor, item);
-  if (data.selfEffect?.uuid) await addCompendiumItem(actor.id, data.selfEffect.uuid);
+  if (data.selfEffect?.uuid) {
+    const added = await addCompendiumItem(actor.id, data.selfEffect.uuid);
+    // The old stance goes only once the new one is on the sheet, so a failure never leaves the character with none.
+    if (added && traits.includes('stance')) await dropOtherStances(actor.id, data.selfEffect.uuid);
+  }
 }
 
 /**

@@ -519,9 +519,9 @@
           <div class="pf2e-actions-list">
             {{#each singleActions}}
             <div class="pf2e-action-item-card" data-id="{{id}}">
-              <button type="button" class="pf2e-icon-cost" data-action="{{#if hasRoll}}action-roll{{else}}action-use{{/if}}" data-id="{{id}}" title="{{#if hasRoll}}{{localize "pf2e.rolls.roll"}}{{else}}{{localize "pf2e.actions.use"}}{{/if}}"><img src="{{imgUrl}}" alt="" onerror="this.style.display='none'" /><span class="pf2e-cost-mark">{{actions}}</span></button>
+              <button type="button" class="pf2e-icon-cost" data-action="{{#if hasRoll}}action-roll{{else}}action-use{{/if}}" data-id="{{id}}" title="{{#if hasRoll}}{{localize "pf2e.rolls.roll"}}{{else}}{{localize "pf2e.actions.use"}}{{/if}}"><img src="{{imgUrl}}" alt="" onerror="this.style.display='none'" /><span class="pf2e-cost-mark">{{actions}}</span></button>{{#if usesLabel}}<span class="tat-trait-badge" title="{{localize "pf2e.actions.usesLeft"}}">{{usesLabel}}</span>{{/if}}
               <div class="pf2e-action-details">
-                <button type="button" class="pf2e-action-name" data-action="item-open" data-id="{{id}}" title="{{localize "pf2e.sheets.edit"}}">{{name}}</button>
+                <button type="button" class="pf2e-action-name" data-action="item-open" data-id="{{id}}" title="{{localize "pf2e.sheets.edit"}}">{{name}}</button>{{#if trigger}}<div class="pf2e-action-trigger">{{trigger}}</div>{{/if}}
                 {{#if traits.length}}
                 <div class="pf2e-action-traits">{{#each traits}}<span class="tat-tag">{{this}}</span>{{/each}}</div>
                 {{/if}}
@@ -565,9 +565,9 @@
           <div class="pf2e-actions-list">
             {{#each activities}}
             <div class="pf2e-action-item-card" data-id="{{id}}">
-              <button type="button" class="pf2e-icon-cost" data-action="{{#if hasRoll}}action-roll{{else}}action-use{{/if}}" data-id="{{id}}" title="{{#if hasRoll}}{{localize "pf2e.rolls.roll"}}{{else}}{{localize "pf2e.actions.use"}}{{/if}}"><img src="{{imgUrl}}" alt="" onerror="this.style.display='none'" /><span class="pf2e-cost-mark">{{actions}}</span></button>
+              <button type="button" class="pf2e-icon-cost" data-action="{{#if hasRoll}}action-roll{{else}}action-use{{/if}}" data-id="{{id}}" title="{{#if hasRoll}}{{localize "pf2e.rolls.roll"}}{{else}}{{localize "pf2e.actions.use"}}{{/if}}"><img src="{{imgUrl}}" alt="" onerror="this.style.display='none'" /><span class="pf2e-cost-mark">{{actions}}</span></button>{{#if usesLabel}}<span class="tat-trait-badge" title="{{localize "pf2e.actions.usesLeft"}}">{{usesLabel}}</span>{{/if}}
               <div class="pf2e-action-details">
-                <button type="button" class="pf2e-action-name" data-action="item-open" data-id="{{id}}" title="{{localize "pf2e.sheets.edit"}}">{{name}}</button>
+                <button type="button" class="pf2e-action-name" data-action="item-open" data-id="{{id}}" title="{{localize "pf2e.sheets.edit"}}">{{name}}</button>{{#if trigger}}<div class="pf2e-action-trigger">{{trigger}}</div>{{/if}}
                 {{#if traits.length}}
                 <div class="pf2e-action-traits">{{#each traits}}<span class="tat-tag">{{this}}</span>{{/each}}</div>
                 {{/if}}
@@ -611,9 +611,9 @@
           <div class="pf2e-actions-list">
             {{#each reactions}}
             <div class="pf2e-action-item-card" data-id="{{id}}">
-              <button type="button" class="pf2e-icon-cost" data-action="{{#if hasRoll}}action-roll{{else}}action-use{{/if}}" data-id="{{id}}" title="{{#if hasRoll}}{{localize "pf2e.rolls.roll"}}{{else}}{{localize "pf2e.actions.use"}}{{/if}}"><img src="{{imgUrl}}" alt="" onerror="this.style.display='none'" /><span class="pf2e-cost-mark">↺</span></button>
+              <button type="button" class="pf2e-icon-cost" data-action="{{#if hasRoll}}action-roll{{else}}action-use{{/if}}" data-id="{{id}}" title="{{#if hasRoll}}{{localize "pf2e.rolls.roll"}}{{else}}{{localize "pf2e.actions.use"}}{{/if}}"><img src="{{imgUrl}}" alt="" onerror="this.style.display='none'" /><span class="pf2e-cost-mark">↺</span></button>{{#if usesLabel}}<span class="tat-trait-badge" title="{{localize "pf2e.actions.usesLeft"}}">{{usesLabel}}</span>{{/if}}
               <div class="pf2e-action-details">
-                <button type="button" class="pf2e-action-name" data-action="item-open" data-id="{{id}}" title="{{localize "pf2e.sheets.edit"}}">{{name}}</button>
+                <button type="button" class="pf2e-action-name" data-action="item-open" data-id="{{id}}" title="{{localize "pf2e.sheets.edit"}}">{{name}}</button>{{#if trigger}}<div class="pf2e-action-trigger">{{trigger}}</div>{{/if}}
                 {{#if traits.length}}
                 <div class="pf2e-action-traits">{{#each traits}}<span class="tat-tag">{{this}}</span>{{/each}}</div>
                 {{/if}}
@@ -657,9 +657,9 @@
           <div class="pf2e-actions-list">
             {{#each freeActions}}
             <div class="pf2e-action-item-card" data-id="{{id}}">
-              <button type="button" class="pf2e-icon-cost" data-action="{{#if hasRoll}}action-roll{{else}}action-use{{/if}}" data-id="{{id}}" title="{{#if hasRoll}}{{localize "pf2e.rolls.roll"}}{{else}}{{localize "pf2e.actions.use"}}{{/if}}"><img src="{{imgUrl}}" alt="" onerror="this.style.display='none'" /><span class="pf2e-cost-mark">◇</span></button>
+              <button type="button" class="pf2e-icon-cost" data-action="{{#if hasRoll}}action-roll{{else}}action-use{{/if}}" data-id="{{id}}" title="{{#if hasRoll}}{{localize "pf2e.rolls.roll"}}{{else}}{{localize "pf2e.actions.use"}}{{/if}}"><img src="{{imgUrl}}" alt="" onerror="this.style.display='none'" /><span class="pf2e-cost-mark">◇</span></button>{{#if usesLabel}}<span class="tat-trait-badge" title="{{localize "pf2e.actions.usesLeft"}}">{{usesLabel}}</span>{{/if}}
               <div class="pf2e-action-details">
-                <button type="button" class="pf2e-action-name" data-action="item-open" data-id="{{id}}" title="{{localize "pf2e.sheets.edit"}}">{{name}}</button>
+                <button type="button" class="pf2e-action-name" data-action="item-open" data-id="{{id}}" title="{{localize "pf2e.sheets.edit"}}">{{name}}</button>{{#if trigger}}<div class="pf2e-action-trigger">{{trigger}}</div>{{/if}}
                 {{#if traits.length}}
                 <div class="pf2e-action-traits">{{#each traits}}<span class="tat-tag">{{this}}</span>{{/each}}</div>
                 {{/if}}
@@ -1004,7 +1004,7 @@
         </div>
         {{#each items}}
         <div class="tat-actionrow" data-id="{{id}}">
-          <button type="button" class="pf2e-icon-cost" data-action="cast-spell" data-id="{{id}}" title="{{localize "pf2e.spellcasting.cast"}}"><img src="{{imgUrl}}" alt="" onerror="this.style.display='none'" /><span class="pf2e-cost-mark">{{actions}}</span></button>
+          <button type="button" class="pf2e-icon-cost" data-action="cast-spell" data-id="{{id}}" title="{{localize "pf2e.spellcasting.cast"}}"><img src="{{imgUrl}}" alt="" onerror="this.style.display='none'" /><span class="pf2e-cost-mark">{{actions}}</span></button>{{#if usesLabel}}<span class="tat-trait-badge" title="{{localize "pf2e.actions.usesLeft"}}">{{usesLabel}}</span>{{/if}}
           <button type="button" class="tat-link" data-action="item-chat" data-id="{{id}}" title="{{localize "pf2e.sheets.sendToChat"}}">{{name}}</button>
           {{#if isAttack}}
           <button type="button" class="tat-btn-xs tat-roll" data-action="roll-spell-attack" data-id="{{id}}" data-rank="{{castRank}}" title="{{localize "pf2e.sheets.rollSpellAttack"}}">

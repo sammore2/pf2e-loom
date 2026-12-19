@@ -45,7 +45,7 @@ async function actorOfCast(castId) {
 }
 
 /** The turn of an actor (or of an unlinked token) in the running combat, or null. */
-async function findTurn(docId) {
+export async function findTurn(docId) {
   const combat = window.Loom?.combat;
   if (!docId || !combat?.combatants?.length) return null;
   let turn = null;
