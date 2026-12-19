@@ -1,6 +1,7 @@
 import { degreeOfSuccess } from './rules.mjs';
 import { localize } from './i18n.mjs';
 import { collectRuleElements } from './rule-elements.mjs';
+import { applyDegreeAdjustments } from './degree-adjustments.mjs';
 import { resolveActorPortrait, currentTargetIds, loadHolder, withRemovedConditions } from './utils.mjs';
 import { rollAttack, rollDamage, rollSpellAttack, rollSpellDamage, rollSpellSave } from './roll-engine.mjs';
 import {
@@ -70,8 +71,8 @@ export function evaluateRollDegree(roll) {
     return { degree: null, natural: null, dc: Number.isFinite(dc) ? dc : null, total };
   }
 
-  const degree = degreeOfSuccess(total, natural, dc);
-  return { degree, natural, dc, total };
+  const adjusted = applyDegreeAdjustments(degreeOfSuccess(total, natural, dc), roll?.meta?.degreeAdjustments);
+  return { degree: adjusted.degree, natural, dc, total, ...(adjusted.source ? { adjustedBy: adjusted.source } : {}) };
 }
 
 /**
@@ -252,6 +253,7 @@ export function renderPf2eRollCard(roll, esc) {
         <span class="pf2e-degree-title">${icon} ${label}</span>
         ${dcInfo}
       </div>
+      ${evaluation.adjustedBy ? `<div class="pf2e-roll-breakdown-note">↑ ${safeEsc(evaluation.adjustedBy)}</div>` : ''}
     `.trim();
   }
 
