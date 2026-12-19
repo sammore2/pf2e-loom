@@ -34,19 +34,41 @@ export function itemData(item) {
   };
 }
 
+/** Roll options from the sheet's situational toggles (off-guard, cover, flanking). */
+function situationalOptions(sd) {
+  const options = [];
+  if (sd?.rollOptions?.offGuard) options.push('target:off-guard', 'target:flat-footed');
+  if (sd?.rollOptions?.cover) options.push('self:cover');
+  if (sd?.rollOptions?.flanking) options.push('self:flanking');
+  return options;
+}
+
 /**
  * Modifiers coming from the rule elements of the actor's items. The actor may be a
  * prepared row carrying `items` (array or collection); without items this is empty.
  */
-function actorRuleModifiers(actor, sd) {
+function actorRuleModifiers(actor, sd, extraOptions = []) {
   const raw = actor?.items;
   const items = Array.isArray(raw) ? raw : Array.isArray(raw?.contents) ? raw.contents : [];
   if (items.length === 0) return [];
-  const initialOptions = [];
-  if (sd?.rollOptions?.offGuard) initialOptions.push('target:off-guard', 'target:flat-footed');
-  if (sd?.rollOptions?.cover) initialOptions.push('self:cover');
-  if (sd?.rollOptions?.flanking) initialOptions.push('self:flanking');
-  return collectRuleElements(items, initialOptions, sd).modifiers;
+  return collectRuleElements(items, [...situationalOptions(sd), ...extraOptions], sd).modifiers;
+}
+
+const kebab = (s) => String(s || '').toLowerCase().replace(/['’]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+
+/** Roll options describing the weapon of a Strike (`item:*` predicates). */
+export function strikeOptions(item, idata, ranged) {
+  const data = idata || {};
+  const traits = Array.isArray(data.traits) ? data.traits.map((t) => String(t).toLowerCase()).filter(Boolean) : [];
+  if (data.agile && !traits.includes('agile')) traits.push('agile');
+  if (data.finesse && !traits.includes('finesse')) traits.push('finesse');
+  const options = ['item:type:weapon', ranged ? 'item:ranged' : 'item:melee'];
+  for (const t of traits) options.push(`item:trait:${t}`, `item:${t}`);
+  if (data.category) options.push(`item:category:${String(data.category).toLowerCase()}`);
+  if (data.group) options.push(`item:group:${String(data.group).toLowerCase()}`);
+  const name = kebab(item?.name);
+  if (name) options.push(`item:slug:${name}`, `item:base:${name}`);
+  return options;
 }
 
 export function isProficiencyWithoutLevel() {
@@ -113,6 +135,7 @@ export function buildCheck(actor, {
   isDirect = false,
   directTotal = null,
   withoutLevelOverride = null,
+  extraOptions = [],
 } = {}) {
   const sd = actorData(actor);
   const withoutLevel = withoutLevelOverride !== null ? withoutLevelOverride : isProficiencyWithoutLevel();
@@ -130,7 +153,7 @@ export function buildCheck(actor, {
 
   // Collect modifiers from conditions and extras
   const conditionMods = getConditionModifiers(sd.conditions);
-  const allMods = [...conditionMods, ...actorRuleModifiers(actor, sd), ...extraModifiers];
+  const allMods = [...conditionMods, ...actorRuleModifiers(actor, sd, extraOptions), ...extraModifiers];
 
   // Multiple attack penalty if applicable
   const map = multipleAttackPenalty(attackIndex, agile);
@@ -145,7 +168,7 @@ export function buildCheck(actor, {
     }));
   }
 
-  const resolved = resolveModifiers(allMods, selectors);
+  const resolved = resolveModifiers(allMods, selectors, extraOptions);
   const total = base + resolved.total;
   const formula = total !== 0 ? `1d20 + ${total}` : '1d20';
 
@@ -213,6 +236,7 @@ export function buildStrike(actor, item, { attackIndex = 0, withoutLevelOverride
     withoutLevelOverride: withoutLevel,
     extraModifiers,
     traits,
+    extraOptions: [...situationalOptions(sd), ...strikeOptions(item, idata, ranged)],
   });
 }
 
@@ -239,17 +263,21 @@ export function buildDamage(actor, item, { critical = false, thrown = false, isR
   const addStr = !isNpcDirect && (!ranged || (thrown && isThrown));
   const baseFormula = weaponDamageFormula(dmgFormula, strMod, !addStr);
 
+  // Roll options of the weapon and situation, for predicates on modifiers and damage dice
+  const options = [...situationalOptions(sd), ...strikeOptions(item, idata, ranged)];
+
   // Condition and item rule modifiers to damage (e.g. enfeebled, flat modifiers)
   const conditionMods = getConditionModifiers(sd.conditions);
   const resolved = resolveModifiers(
-    [...conditionMods, ...actorRuleModifiers(actor, sd)],
+    [...conditionMods, ...actorRuleModifiers(actor, sd, options)],
     ranged ? ['ranged-damage', 'damage'] : ['melee-damage', 'damage'],
+    options,
   );
 
   // Extra damage dice from Rule Elements (e.g. Sneak Attack, Deadly, Flaming)
   const rawItems = actor?.items;
   const items = Array.isArray(rawItems) ? rawItems : Array.isArray(rawItems?.contents) ? rawItems.contents : [];
-  const rules = collectRuleElements(items, [], sd);
+  const rules = collectRuleElements(items, options, sd);
   const selectors = ranged ? ['ranged-damage', 'damage'] : ['melee-damage', 'damage'];
 
   const extraCritDice = [];

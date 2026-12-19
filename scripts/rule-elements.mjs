@@ -94,14 +94,31 @@ export function collectRuleElements(rawItems = [], initialRollOptions = [], acto
     }
   }
 
-  // Phase 1: non-toggleable RollOption elements feed the option set used by predicates.
-  for (const entry of ruleEntries) {
-    const { rule } = entry;
-    if (rule.key === 'RollOption' && typeof rule.option === 'string' && rule.option.trim() !== '' && !rule.toggleable) {
-      if (evaluatePredicate(rule.predicate, optionsSet)) {
-        optionsSet.add(rule.option.trim());
+  // Phase 1: RollOption elements feed the option set used by predicates. Repeated so options can depend on each other.
+  const isRollOption = (rule) => rule.key === 'RollOption' && typeof rule.option === 'string' && rule.option.trim() !== '';
+  for (let pass = 0; pass < 5; pass++) {
+    let added = false;
+    for (const { rule } of ruleEntries) {
+      if (!isRollOption(rule)) continue;
+      const option = rule.option.trim();
+      if (rule.toggleable && !rule.alwaysActive && actorSd?.rollOptions?.[option] !== true) continue;
+      if (!optionsSet.has(option) && evaluatePredicate(rule.predicate, optionsSet)) {
+        optionsSet.add(option);
+        added = true;
       }
     }
+    if (!added) break;
+  }
+
+  // Toggles: player-switchable options whose predicate passes (listed by the sheet, stored in rollOptions).
+  const toggles = [];
+  for (const { item, rule } of ruleEntries) {
+    if (!isRollOption(rule) || !rule.toggleable || rule.alwaysActive || rule.suboptions) continue;
+    const option = rule.option.trim();
+    if (option.includes('{') || toggles.some((t) => t.option === option)) continue;
+    if (!evaluatePredicate(rule.predicate, optionsSet)) continue;
+    const label = typeof rule.label === 'string' && rule.label !== '' && !rule.label.startsWith('PF2E.') ? rule.label : item.name;
+    toggles.push({ option, label: label || option, active: actorSd?.rollOptions?.[option] === true });
   }
 
   const modifiers = [];
@@ -273,6 +290,36 @@ export function collectRuleElements(rawItems = [], initialRollOptions = [], acto
     }
   }
 
+  // Phase 3: AdjustModifier changes modifiers collected in phase 2 (same slug, intersecting selectors). It never creates one.
+  const ADJUST_MODES = {
+    add: (v, n) => v + n,
+    multiply: (v, n) => Math.trunc(v * n),
+    override: (v, n) => n,
+    upgrade: (v, n) => Math.max(v, n),
+    downgrade: (v, n) => Math.min(v, n),
+  };
+  const priorityOf = (rule) => {
+    const p = rule.priority === undefined || rule.priority === null || rule.priority === '' ? NaN : Number(rule.priority);
+    return Number.isFinite(p) ? p : 90;
+  };
+  const adjusts = ruleEntries
+    .filter(({ rule }) => rule.key === 'AdjustModifier' && typeof rule.slug === 'string' && rule.slug.trim() !== '')
+    .filter(({ rule }) => evaluatePredicate(rule.predicate, optionsSet))
+    .sort((a, b) => priorityOf(a.rule) - priorityOf(b.rule));
+  for (const { item, rule } of adjusts) {
+    const mode = rule.mode ?? 'add';
+    const apply = Object.hasOwn(ADJUST_MODES, mode) ? ADJUST_MODES[mode] : null;
+    const value = evaluateValue(rule.value, buildRuleContext(actorSd, item));
+    if (!apply || value === null) continue;
+    const slug = rule.slug.trim().toLowerCase();
+    const given = [rule.selector, rule.selectors].flat().filter((s) => typeof s === 'string' && s.trim() !== '');
+    const selectorSet = new Set(expandSelectors(given));
+    for (const m of modifiers) {
+      if (String(m.slug || '').toLowerCase() !== slug || !m.selectors.some((s) => selectorSet.has(s))) continue;
+      m.value = apply(m.value, value);
+    }
+  }
+
   return {
     modifiers,
     resistances,
@@ -283,6 +330,7 @@ export function collectRuleElements(rawItems = [], initialRollOptions = [], acto
     baseSpeeds,
     senses,
     strikes,
+    toggles,
     rollOptions: Array.from(optionsSet),
   };
 }

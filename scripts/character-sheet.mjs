@@ -1075,6 +1075,7 @@ export class Pf2eCharacterSheet extends LoomHandlebarsMixin(LoomActorSheet) {
         cover: Boolean(sd.rollOptions?.cover),
         flanking: Boolean(sd.rollOptions?.flanking),
       },
+      toggles: sd.derived?.toggles || [],
       xp: xpProgress(sd.xp?.value),
       activeTab: this._activeTab || 'overview',
       currentTabLabel: localize(`pf2e.sheets.tabsLong.${this._activeTab || 'overview'}`),

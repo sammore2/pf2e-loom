@@ -85,6 +85,7 @@ export function prepareActor(inputSd, rawItems = [], opts = {}) {
   sd.derived.resistances = ruleElements.resistances;
   sd.derived.weaknesses = ruleElements.weaknesses;
   sd.derived.rollOptions = ruleElements.rollOptions;
+  sd.derived.toggles = ruleElements.toggles;
   // Speed bonus from rule elements (land-speed / all-speeds / speed selectors), in feet.
   sd.derived.speedBonus = resolveModifiers(allMods, ['speed'], ruleElements.rollOptions).total;
   if (!isNpc) {
