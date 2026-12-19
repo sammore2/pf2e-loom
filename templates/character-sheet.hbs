@@ -775,6 +775,12 @@
               <button type="button" class="tat-pip pf2e-action-pip" data-action="action-pip" data-idx="3" hidden title="{{localize "pf2e.sheets.action"}} 4">◆</button>
               <button type="button" class="tat-pip tat-pip-react pf2e-reaction-pip" data-action="reaction-pip" title="{{localize "pf2e.sheets.reaction"}}">↺</button>
             </div>
+            {{#if vials}}
+            <span class="tat-vials" title="{{localize "pf2e.alchemy.vials"}}">🧪 {{vials.value}}/{{vials.max}}
+              <button type="button" class="tat-icon" data-action="vials" data-delta="-1" aria-label="{{localize "pf2e.alchemy.remove"}}">−</button>
+              <button type="button" class="tat-icon" data-action="vials" data-delta="1" aria-label="{{localize "pf2e.alchemy.add"}}">+</button>
+            </span>
+            {{/if}}
             <button type="button" class="tat-newturn" data-action="new-turn" title="{{localize "pf2e.sheets.newTurn"}}"><i class="fa-solid fa-rotate-left"></i> {{localize "pf2e.sheets.newTurn"}}</button>
           </div>
         </div>

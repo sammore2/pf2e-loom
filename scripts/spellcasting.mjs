@@ -3,6 +3,7 @@
 // Compliant with Pathfinder 2e Remaster rules.
 
 import { num } from './utils.mjs';
+import { vialState } from './alchemy.mjs';
 
 /** Rank of a spell; compendium spells only carry it as `level.value`. */
 export function spellRank(sdata) {
@@ -162,6 +163,9 @@ export function dailyPreparation(inputSd) {
   if (sd.focus) {
     sd.focus.value = num(sd.focus.max);
   }
+
+  // Versatile vials refill to their maximum, which depends on Intelligence
+  if (sd.versatileVials !== undefined) sd.versatileVials = vialState(sd).max;
 
   return { systemData: sd };
 }
