@@ -109,6 +109,9 @@ export function collectRuleElements(rawItems = [], initialRollOptions = [], acto
   const weaknesses = {};
   const damageDice = [];
   const grants = [];
+  const skillRanks = {};
+  const baseSpeeds = {};
+  const senses = [];
 
   // Phase 2: functional elements evaluated against the full option set.
   for (const entry of ruleEntries) {
@@ -199,6 +202,37 @@ export function collectRuleElements(rawItems = [], initialRollOptions = [], acto
         break;
       }
 
+      case 'ActiveEffectLike': {
+        const m = typeof rule.path === 'string' ? rule.path.match(/^system\.skills\.([a-z]+)\.rank$/) : null;
+        if (!m || rule.mode !== 'upgrade') break;
+        const numVal = evaluateValue(rule.value, buildRuleContext(actorSd, item));
+        if (numVal === null || !Number.isInteger(numVal) || numVal < 0 || numVal > 4) break;
+        skillRanks[m[1]] = Math.max(skillRanks[m[1]] ?? 0, numVal);
+        break;
+      }
+
+      case 'BaseSpeed': {
+        const selector = String(rule.selector || '').trim();
+        if (!['land', 'fly', 'swim', 'climb', 'burrow'].includes(selector)) break;
+        // Same land Speed that character-sheet.mjs shows (sd.speed, else movement.land, default 25)
+        const numVal = rule.value === '@actor.system.movement.speeds.land.value'
+          ? Number(actorSd?.speed ?? actorSd?.movement?.land) || 25
+          : evaluateValue(rule.value, buildRuleContext(actorSd, item));
+        if (numVal === null) break;
+        baseSpeeds[selector] = Math.max(baseSpeeds[selector] ?? 0, numVal);
+        break;
+      }
+
+      case 'Sense': {
+        const type = String(rule.selector || '').trim().toLowerCase();
+        if (!type) break;
+        const entry = { type, acuity: rule.acuity || 'precise', range: Number(rule.range) || 0 };
+        const idx = senses.findIndex((s) => s.type === type);
+        if (idx < 0) senses.push(entry);
+        else if (entry.range > senses[idx].range) senses[idx] = entry;
+        break;
+      }
+
       default:
         // Other rule element keys (ItemAlteration, ChoiceSet, ...) are ignored for now.
         break;
@@ -211,6 +245,9 @@ export function collectRuleElements(rawItems = [], initialRollOptions = [], acto
     weaknesses,
     damageDice,
     grants,
+    skillRanks,
+    baseSpeeds,
+    senses,
     rollOptions: Array.from(optionsSet),
   };
 }

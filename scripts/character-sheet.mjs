@@ -590,7 +590,7 @@ export class Pf2eCharacterSheet extends LoomHandlebarsMixin(LoomActorSheet) {
     };
 
     const skills = Object.keys(SKILL_ABILITIES).map((k) => {
-      const rank = sd.skills?.[k]?.rank || 'U';
+      const rank = sd.skills?.[k]?.effectiveRank || sd.skills?.[k]?.rank || 'U';
       return {
         key: k,
         labelKey: `pf2e.skills.${k}`,
@@ -1008,7 +1008,14 @@ export class Pf2eCharacterSheet extends LoomHandlebarsMixin(LoomActorSheet) {
 
     // Senses
     const rawSenses = sd.traits?.senses || sd.senses || [];
-    const senses = Array.isArray(rawSenses) ? rawSenses : [String(rawSenses)];
+    const senses = Array.isArray(rawSenses) ? [...rawSenses] : [String(rawSenses)];
+    // Derived senses from rule elements (e.g. Sense: scent), skipped when the stored list already has that type
+    for (const d of sd.derived?.senses || []) {
+      const type = String(d.type || '').toLowerCase();
+      if (!type || senses.some((s) => String(s).toLowerCase().startsWith(type))) continue;
+      const range = Number(d.range) > 0 ? ` ${Number(d.range)} ft` : '';
+      senses.push(`${type.charAt(0).toUpperCase()}${type.slice(1)} (${d.acuity || 'precise'})${range}`);
+    }
     if (senses.length === 0) senses.push('Visão Básica');
 
     // Defense Mitigations
@@ -1019,15 +1026,17 @@ export class Pf2eCharacterSheet extends LoomHandlebarsMixin(LoomActorSheet) {
     // Languages & Speeds
     const rawLanguages = sd.details?.languages || ['Comum'];
     const languages = Array.isArray(rawLanguages) ? rawLanguages : String(rawLanguages).split(',').map((s) => s.trim()).filter(Boolean);
-    const landFt = num(sd.speed ?? sd.movement?.land) || 25;
+    // Speeds: the higher of the stored value and the rule-element (BaseSpeed) value
+    const derivedSpeeds = sd.derived?.baseSpeeds || {};
+    const landFt = Math.max(num(sd.speed ?? sd.movement?.land) || 25, Number(derivedSpeeds.land) || 0);
     const landMeters = (Math.round((landFt / 5) * 1.5 * 10) / 10);
     const speeds = {
       land: landMeters,
       landFt,
-      fly: num(sd.movement?.fly) || 0,
-      swim: num(sd.movement?.swim) || 0,
-      climb: num(sd.movement?.climb) || 0,
-      burrow: num(sd.movement?.burrow) || 0,
+      fly: Math.max(num(sd.movement?.fly) || 0, Number(derivedSpeeds.fly) || 0),
+      swim: Math.max(num(sd.movement?.swim) || 0, Number(derivedSpeeds.swim) || 0),
+      climb: Math.max(num(sd.movement?.climb) || 0, Number(derivedSpeeds.climb) || 0),
+      burrow: Math.max(num(sd.movement?.burrow) || 0, Number(derivedSpeeds.burrow) || 0),
     };
 
     return {

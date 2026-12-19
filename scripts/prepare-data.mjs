@@ -20,7 +20,7 @@ import {
 import { getConditionModifiers } from './conditions.mjs';
 import { resolveModifiers } from './modifiers.mjs';
 import { itemsArray, getWornArmor, resolveArmorStats } from './equipment.mjs';
-import { applyClassGrants, applyEidolonGrants, syncSpellPools } from './progression.mjs';
+import { applyClassGrants, applyEidolonGrants, syncSpellPools, maxRank } from './progression.mjs';
 import { collectRuleElements } from './rule-elements.mjs';
 import { calculateActorBulk } from './actions.mjs';
 
@@ -87,6 +87,15 @@ export function prepareActor(inputSd, rawItems = [], opts = {}) {
   sd.derived.rollOptions = ruleElements.rollOptions;
   // Speed bonus from rule elements (land-speed / all-speeds / speed selectors), in feet.
   sd.derived.speedBonus = resolveModifiers(allMods, ['speed'], ruleElements.rollOptions).total;
+  if (!isNpc) {
+    // Rule-element skill upgrades: derived effective rank, never below the stored one (before skill totals)
+    for (const [key, upgrade] of Object.entries(ruleElements.skillRanks)) {
+      const entry = sd.skills?.[key];
+      if (entry) entry.effectiveRank = maxRank(entry.effectiveRank || entry.rank, upgrade);
+    }
+    sd.derived.baseSpeeds = ruleElements.baseSpeeds;
+    sd.derived.senses = ruleElements.senses;
+  }
 
   // Equip armor: worn armor sets armor stats; unequipped/inventory armors do not modify AC
   const wornArmor = getWornArmor(items);
