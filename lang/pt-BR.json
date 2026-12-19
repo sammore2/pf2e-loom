@@ -392,13 +392,23 @@
       "roll": "Rolar"
     },
     "critSpec": {
-      "axe": "Crítico: o alvo fica desequilibrado até o início do próximo turno.",
-      "bow": "Crítico: o tiro perfura e deixa o alvo sangrando.",
-      "brawling": "Crítico: o alvo é empurrado 1,5 m para trás.",
-      "hammer": "Crítico: o alvo é derrubado (caído).",
-      "knife": "Crítico: o ferimento continua sangrando no alvo.",
-      "spear": "Crítico: o alvo é empurrado 3 m para trás.",
-      "sword": "Crítico: o alvo fica desequilibrado até o início do próximo turno."
+      "axe": "Escolha uma criatura adjacente ao alvo e ao seu alcance: se a rolagem de ataque superar a CA dela, ela sofre o resultado dos dados de dano da arma, sem bônus.",
+      "bomb": "O raio do dano de respingo aumenta para 3 metros.",
+      "bow": "Se o alvo estiver junto a uma superfície, fica preso a ela: imobilizado até alguém Interagir e passar em Atletismo CD 10.",
+      "brawling": "Salvamento de Fortitude contra sua CD de classe ou fica lento 1 até o fim do seu próximo turno.",
+      "club": "Você empurra o alvo até 3 metros para longe de você (movimento forçado).",
+      "crossbow": "O alvo sofre 1d8 de sangramento persistente, mais o bônus de item da arma no ataque.",
+      "dart": "O alvo sofre 1d6 de sangramento persistente, mais o bônus de item da arma no ataque.",
+      "firearm": "Salvamento de Fortitude contra sua CD de classe ou fica atordoado 1.",
+      "flail": "Salvamento de Reflexos contra sua CD de classe ou cai no chão.",
+      "hammer": "Salvamento de Fortitude contra sua CD de classe ou cai no chão.",
+      "knife": "O alvo sofre 1d6 de sangramento persistente, mais o bônus de item da arma no ataque.",
+      "pick": "O alvo sofre 2 de dano adicional por dado de dano da arma.",
+      "polearm": "Você move o alvo 1,5 metro na direção que escolher (movimento forçado).",
+      "shield": "Você empurra o alvo 1,5 metro para trás (movimento forçado).",
+      "sling": "Salvamento de Fortitude contra sua CD de classe ou fica atordoado 1.",
+      "spear": "O alvo fica desajeitado 1 até o início do seu próximo turno.",
+      "sword": "O alvo fica desprevenido até o início do seu próximo turno."
     },
     "reload": {
       "button": "Recarregar",

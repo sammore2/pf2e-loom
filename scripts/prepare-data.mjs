@@ -290,7 +290,7 @@ export function prepareActor(inputSd, rawItems = [], opts = {}) {
   // resistances/weaknesses merge in. Only this prepared copy changes, never the stored actor.
   const form = activeBattleForm(items, ruleElements.rollOptions, sd);
   if (form) {
-    if (form.armorClass?.modifier !== undefined) sd.armor.value = form.armorClass.modifier;
+    if (form.armorClass?.modifier !== undefined) sd.armor.value = form.armorClass.modifier + acRes.total;
     const speeds = form.speeds ?? {};
     if (speeds.land !== undefined) sd.speed = speeds.land;
     sd.movement = { ...sd.movement, ...speeds };

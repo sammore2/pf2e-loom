@@ -392,13 +392,23 @@
       "roll": "Roll"
     },
     "critSpec": {
-      "axe": "Crit: the target is off-balance until the start of its next turn.",
-      "bow": "Crit: the shot pierces and leaves the target bleeding.",
-      "brawling": "Crit: the target is pushed 5 feet back.",
-      "hammer": "Crit: the target is knocked prone.",
-      "knife": "Crit: the wound keeps bleeding on the target.",
-      "spear": "Crit: the target is pushed 10 feet back.",
-      "sword": "Crit: the target is off-balance until the start of its next turn."
+      "axe": "Choose a creature adjacent to the target and within reach: if your attack roll beats its AC, it takes the result of the weapon damage dice, with no bonuses.",
+      "bomb": "The splash radius increases to 10 feet.",
+      "bow": "If the target is next to a surface, it is pinned: immobilized until someone Interacts and succeeds at a DC 10 Athletics check.",
+      "brawling": "Fortitude save against your class DC, or slowed 1 until the end of your next turn.",
+      "club": "You knock the target up to 10 feet away from you (forced movement).",
+      "crossbow": "The target takes 1d8 persistent bleed damage, plus the weapon's item bonus to attack rolls.",
+      "dart": "The target takes 1d6 persistent bleed damage, plus the weapon's item bonus to attack rolls.",
+      "firearm": "Fortitude save against your class DC, or stunned 1.",
+      "flail": "Reflex save against your class DC, or knocked prone.",
+      "hammer": "Fortitude save against your class DC, or knocked prone.",
+      "knife": "The target takes 1d6 persistent bleed damage, plus the weapon's item bonus to attack rolls.",
+      "pick": "The target takes 2 additional damage per weapon damage die.",
+      "polearm": "You move the target 5 feet in a direction you choose (forced movement).",
+      "shield": "You knock the target back 5 feet (forced movement).",
+      "sling": "Fortitude save against your class DC, or stunned 1.",
+      "spear": "The target is clumsy 1 until the start of your next turn.",
+      "sword": "The target is off-guard until the start of your next turn."
     },
     "reload": {
       "button": "Reload",

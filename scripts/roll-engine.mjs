@@ -200,9 +200,8 @@ export async function rollAttack(actor, item, attackIndex = 0, { free = false } 
   // Critical specialization of the weapon's group, matched on the weapon's own strike options
   const weapon = itemData(item);
   const weaponOptions = [...(actorData(prepActor).derived?.rollOptions || []), ...strikeOptions(item, weapon, isWeaponRanged(weapon))];
-  const critSpec = collectRuleElements(Array.isArray(prepActor.items) ? prepActor.items : [], weaponOptions, actorData(prepActor)).critSpecs
-    .find((s) => weaponOptions.includes(`item:group:${s.group}`));
-  const critText = critSpec ? localize(`pf2e.critSpec.${critSpec.group}`, '') : '';
+  const critSpec = collectRuleElements(Array.isArray(prepActor.items) ? prepActor.items : [], weaponOptions, actorData(prepActor)).critSpecs[0];
+  const critText = critSpec && weapon.group ? localize(`pf2e.critSpec.${String(weapon.group).toLowerCase()}`, '') : '';
 
   const parts = [
     { label: 'Base', value: strike.base },
@@ -231,7 +230,8 @@ export async function rollAttack(actor, item, attackIndex = 0, { free = false } 
   if (rolled && !free) await spendActions(actor, '1');
   // A roll fires one loaded round; NPC weapons stay loaded
   if (rolled && reload && getActorType(actor) !== 'npc') {
-    await window.Loom.api.put(`/actors/${encodeURIComponent(actor.id)}`, { systemData: { weaponLoads: { [item.id]: reload.loaded - 1 } } });
+    await window.Loom.api.put(`/actors/${encodeURIComponent(actor.id)}`, { systemData: { weaponLoads: { [item.id]: reload.loaded - 1 } } })
+      .catch((err) => console.warn('[pf2e] Could not spend the loaded round:', err));
   }
   return rolled;
 }

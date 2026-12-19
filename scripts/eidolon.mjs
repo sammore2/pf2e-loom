@@ -2,6 +2,7 @@
 // The summoner's eidolon: an `npc` actor built from its type's class feature and linked by id
 // (`eidolonId` on the summoner, `summonerId` on the eidolon). The summoner owns the shared Hit Points and
 // actions; level, skills, spell DC and HP are copied one way, summoner → eidolon.
+import { getWornArmor } from './equipment.mjs';
 import { getDefaultData } from './schema.mjs';
 import { SKILL_ABILITIES } from './config.mjs';
 import { itemsArray, mergeDefaults, num, readDescription } from './utils.mjs';
@@ -60,10 +61,10 @@ const RUNE_KEYS = ['attack', 'striking', 'ac', 'resilient'];
 
 /** Runes the summoner's equipped handwraps of mighty blows and worn armor give its eidolon. Striking is 0-3 (striking to major). */
 export function summonerRunes(items = []) {
-  const on = (i) => { const d = i?.system || i?.data || {}; return Boolean(d.equipped || d.worn); };
+  const on = (i) => { const d = i?.system || i?.data || {}; return d.equipmentState ? d.equipmentState !== 'stowed' : Boolean(d.equipped); };
   const runesOf = (i) => (i?.system || i?.data || {}).runes || {};
   const wraps = runesOf(items.find((i) => on(i) && /handwraps of mighty blows/i.test(i?.name || '')));
-  const armor = runesOf(items.find((i) => i?.type === 'armor' && on(i)));
+  const armor = runesOf(getWornArmor(items));
   return { attack: num(wraps.potency), striking: num(wraps.striking), ac: num(armor.potency), resilient: num(armor.resilient) };
 }
 

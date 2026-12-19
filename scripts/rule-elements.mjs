@@ -379,9 +379,8 @@ export function collectRuleElements(rawItems = [], initialRollOptions = [], acto
       }
 
       case 'CriticalSpecialization': {
-        // Shown as `pf2e.critSpec.<group>`; a rule without a group has no text
-        const group = String(rule.group || '').trim().toLowerCase();
-        if (group) critSpecs.push({ group });
+        // The predicate picks the weapons; the text shown is the one of the weapon's own group
+        if (!rule.alternate) critSpecs.push({ source: item.name || 'CriticalSpecialization' });
         break;
       }
 
