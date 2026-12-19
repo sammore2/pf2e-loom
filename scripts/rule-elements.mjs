@@ -4,6 +4,7 @@ import { createModifier } from './modifiers.mjs';
 import { evaluatePredicate } from './predicate.mjs';
 import { evaluateValue } from './formula.mjs';
 import { expandSelectors } from './selectors.mjs';
+import { choiceLabel } from './utils.mjs';
 
 export { evaluatePredicate };
 
@@ -96,29 +97,78 @@ export function collectRuleElements(rawItems = [], initialRollOptions = [], acto
 
   // Phase 1: RollOption elements feed the option set used by predicates. Repeated so options can depend on each other.
   const isRollOption = (rule) => rule.key === 'RollOption' && typeof rule.option === 'string' && rule.option.trim() !== '';
-  for (let pass = 0; pass < 5; pass++) {
-    let added = false;
-    for (const { rule } of ruleEntries) {
-      if (!isRollOption(rule)) continue;
-      const option = rule.option.trim();
-      if (rule.toggleable && !rule.alwaysActive && actorSd?.rollOptions?.[option] !== true) continue;
-      if (!optionsSet.has(option) && evaluatePredicate(rule.predicate, optionsSet)) {
-        optionsSet.add(option);
-        added = true;
+  // A toggle with suboptions (e.g. an action cost) adds its option and `option:value` for the chosen suboption.
+  const isSuboptionRule = (rule) => isRollOption(rule) && rule.toggleable && Array.isArray(rule.suboptions) && rule.suboptions.length > 0;
+  const settle = () => {
+    for (let pass = 0; pass < 5; pass++) {
+      let added = false;
+      for (const { rule } of ruleEntries) {
+        if (!isRollOption(rule) || isSuboptionRule(rule)) continue;
+        const option = rule.option.trim();
+        if (rule.toggleable && !rule.alwaysActive && actorSd?.rollOptions?.[option] !== true) continue;
+        if (!optionsSet.has(option) && evaluatePredicate(rule.predicate, optionsSet)) {
+          optionsSet.add(option);
+          added = true;
+        }
+      }
+      if (!added) break;
+    }
+  };
+  settle();
+
+  // Suboption toggles: mergeable rules for the same option join the first one. Values are decided once the plain options settled.
+  const groups = new Map();
+  for (const { item, rule } of ruleEntries) {
+    if (!isSuboptionRule(rule)) continue;
+    const option = rule.option.trim();
+    if (option.includes('{')) continue;
+    const group = groups.get(option);
+    if (!group) groups.set(option, { item, rules: [rule] });
+    else if (rule.mergeable && group.rules[0].mergeable) group.rules.push(rule);
+  }
+  const suboptionToggles = new Map();
+  for (const [option, { item, rules }] of groups) {
+    const live = rules.filter((rule) => evaluatePredicate(rule.predicate, optionsSet));
+    const suboptions = [];
+    for (const rule of live) {
+      for (const s of rule.suboptions) {
+        const value = typeof s?.value === 'string' || typeof s?.value === 'number' ? String(s.value) : '';
+        if (!value || value.includes('{') || suboptions.some((o) => o.value === value)) continue;
+        if (!evaluatePredicate(s.predicate, optionsSet)) continue;
+        suboptions.push({ value, label: choiceLabel({ label: typeof s.label === 'string' && s.label ? s.label : value }), selected: false });
       }
     }
-    if (!added) break;
+    if (suboptions.length === 0) continue;
+    const alwaysActive = live.some((rule) => rule.alwaysActive === true);
+    const active = alwaysActive || actorSd?.rollOptions?.[option] === true;
+    const storedValue = actorSd?.rollSuboptions?.[option];
+    const chosen = suboptions.find((s) => s.value === storedValue) ?? suboptions[0];
+    chosen.selected = true;
+    if (active) {
+      optionsSet.add(option);
+      optionsSet.add(`${option}:${chosen.value}`);
+    }
+    const first = rules[0];
+    const label = typeof first.label === 'string' && first.label !== '' && !first.label.startsWith('PF2E.') ? first.label : item.name;
+    suboptionToggles.set(option, { option, label: label || option, active, alwaysActive, suboptions });
   }
+  settle();
 
   // Toggles: player-switchable options whose predicate passes (listed by the sheet, stored in rollOptions).
   const toggles = [];
   for (const { item, rule } of ruleEntries) {
-    if (!isRollOption(rule) || !rule.toggleable || rule.alwaysActive || rule.suboptions) continue;
+    if (!isRollOption(rule)) continue;
     const option = rule.option.trim();
-    if (option.includes('{') || toggles.some((t) => t.option === option)) continue;
+    if (toggles.some((t) => t.option === option)) continue;
+    if (isSuboptionRule(rule)) {
+      if (suboptionToggles.has(option)) toggles.push(suboptionToggles.get(option));
+      continue;
+    }
+    if (!rule.toggleable || rule.alwaysActive || rule.suboptions) continue;
+    if (option.includes('{')) continue;
     if (!evaluatePredicate(rule.predicate, optionsSet)) continue;
     const label = typeof rule.label === 'string' && rule.label !== '' && !rule.label.startsWith('PF2E.') ? rule.label : item.name;
-    toggles.push({ option, label: label || option, active: actorSd?.rollOptions?.[option] === true });
+    toggles.push({ option, label: label || option, active: actorSd?.rollOptions?.[option] === true, alwaysActive: false, suboptions: [] });
   }
 
   const modifiers = [];

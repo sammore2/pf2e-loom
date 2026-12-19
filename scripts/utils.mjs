@@ -327,6 +327,13 @@ export function normalizeItemData(raw, type = 'equipment') {
   return data;
 }
 
+/** Labels are often untranslated keys such as PF2E.TraitFire: shown as words, without the Trait, Damage or Skill prefix. */
+export function choiceLabel(choice) {
+  const label = String(choice?.label ?? choice ?? '');
+  if (!label.startsWith('PF2E.')) return label;
+  const key = label.split('.').at(-1).replace(/^(Trait|Damage|Skill)(?=[A-Z])/, '');
+  return key.replace(/([a-z0-9])([A-Z])/g, '$1 $2').trim();
+}
 
 export function num(v) {
   if (v && typeof v === 'object') v = v.value;

@@ -795,9 +795,24 @@
               <i class="fa-solid {{#if rollOptions.flanking}}fa-circle-check{{else}}fa-circle{{/if}}"></i> {{localize "pf2e.toggles.flanking"}}
             </button>
             {{#each toggles}}
+            {{#if suboptions.length}}
+            <span class="pf2e-suboption-toggle">
+              {{#unless alwaysActive}}
+              <button type="button" class="tat-pill-btn pf2e-toggle-btn{{#if active}} is-active{{/if}}" data-action="toggle-roll-option" data-option="{{option}}">
+                <i class="fa-solid {{#if active}}fa-circle-check{{else}}fa-circle{{/if}}"></i> {{label}}
+              </button>
+              {{else}}
+              <span class="tat-label">{{label}}</span>
+              {{/unless}}
+              <select class="tat-in" data-suboption="{{option}}" aria-label="{{label}}">
+                {{#each suboptions}}<option value="{{value}}"{{#if selected}} selected{{/if}}>{{label}}</option>{{/each}}
+              </select>
+            </span>
+            {{else}}
             <button type="button" class="tat-pill-btn pf2e-toggle-btn{{#if active}} is-active{{/if}}" data-action="toggle-roll-option" data-option="{{option}}">
               <i class="fa-solid {{#if active}}fa-circle-check{{else}}fa-circle{{/if}}"></i> {{label}}
             </button>
+            {{/if}}
             {{/each}}
           </div>
         </div>
