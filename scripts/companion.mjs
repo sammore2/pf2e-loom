@@ -7,17 +7,19 @@ import { itemsArray, mergeDefaults, num } from './utils.mjs';
 import { COMPANIONS, CONSTRUCT, GRANTS, SPECIALIZATIONS, companionMaxHp, companionStats, growthOf, isConstructGrant } from './companion-data.mjs';
 import { actorPath, choose, chooseFrom, loadLinked, openActorSheet, openEidolon, opensEidolon, shareOwnership, toast } from './eidolon.mjs';
 import { localize } from './i18n.mjs';
+import { grantsFamiliar, openFamiliar } from './familiar.mjs';
 
 const isCommand = (item) => /^command (an animal|a construct)$/i.test(item?.name || '');
 const baseOf = (kind) => (kind === 'Construct' ? CONSTRUCT : COMPANIONS[kind]);
 const listOf = (value) => (Array.isArray(value) ? value : []);
 
 /** Whether an item has a linked creature whose sheet can be opened from it. */
-export const linksSheet = (item) => opensEidolon(item) || Object.hasOwn(GRANTS, item?.name ?? '');
+export const linksSheet = (item) => opensEidolon(item) || grantsFamiliar(item) || Object.hasOwn(GRANTS, item?.name ?? '');
 
 export const opensCompanion = (item) => isCommand(item) || Object.hasOwn(GRANTS, item?.name ?? '');
 
-export const openLinkedSheet = (actor, item) => (opensEidolon(item) ? openEidolon(actor) : openCompanion(actor, item));
+export const openLinkedSheet = (actor, item) => (opensEidolon(item) ? openEidolon(actor)
+  : grantsFamiliar(item) ? openFamiliar(actor) : openCompanion(actor, item));
 
 const button = (name, label = name) => ({ action: `pick-${name}`, label, variant: 'primary', callback: () => name });
 

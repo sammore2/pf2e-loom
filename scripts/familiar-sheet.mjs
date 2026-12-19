@@ -5,6 +5,7 @@ import { LoomHandlebarsMixin, LoomActorSheet, api } from '/_loom/sdk/index.js';
 import { fmtMod, setPathValue, resolveActorPortrait } from './utils.mjs';
 import { rollCheck, rollSave, rollPerception } from './roll-engine.mjs';
 import { localize } from './i18n.mjs';
+import { familiarStats } from './familiar.mjs';
 
 function num(v) {
   const n = Number(v);
@@ -218,47 +219,34 @@ export class Pf2eFamiliarSheet extends LoomHandlebarsMixin(LoomActorSheet) {
 
     if (action === 'sync-master') {
       const sd = this.document?.systemData || {};
-      const masterName = String(sd.master || '').trim().toLowerCase();
+      // The master is linked by id; the name is only the fallback for familiars made before the link
+      let master = sd.masterId ? await api.get(`/actors/${encodeURIComponent(sd.masterId)}`).catch(() => null) : null;
       try {
-        const actors = await api.get('/actors');
-        const list = Array.isArray(actors) ? actors : (actors?.contents || []);
-        const master = list.find((a) => a.id !== this.document.id && a.type === 'character' && (
-          !masterName || (a.name || '').toLowerCase() === masterName || (a.name || '').toLowerCase().includes(masterName)
-        ));
+        if (!master) {
+          const masterName = String(sd.master || '').trim().toLowerCase();
+          const actors = await api.get('/actors');
+          const list = Array.isArray(actors) ? actors : (actors?.contents || []);
+          master = list.find((a) => a.id !== this.document.id && a.type === 'character' && (
+            !masterName || (a.name || '').toLowerCase() === masterName || (a.name || '').toLowerCase().includes(masterName)
+          ));
+        }
         if (!master) {
           window.Loom?.showToast?.(localize('pf2e.familiar.masterNotFound', 'Mestre não encontrado. Preencha o nome do Mestre na ficha.'), 'warning');
           return;
         }
-        const msd = master.systemData || {};
-        const mLevel = num(msd.level) || 1;
-        const hpTotal = mLevel * 5;
-        const acVal = num(msd.armor?.value) || 15;
-        const perc = num(msd.perception?.total) || (mLevel + num(msd.abilities?.wis?.value));
-        const fort = num(msd.saves?.fortitude?.total) || (mLevel + num(msd.abilities?.con?.value));
-        const ref = num(msd.saves?.reflex?.total) || (mLevel + num(msd.abilities?.dex?.value));
-        const will = num(msd.saves?.will?.total) || (mLevel + num(msd.abilities?.wis?.value));
-        const skillMod = mLevel + Math.max(num(msd.abilities?.dex?.value), num(msd.abilities?.int?.value));
+        const stats = familiarStats(master.systemData);
+        const hpTotal = stats.hp.max;
 
         await api.put(`/actors/${this.document.id}`, {
           systemData: {
             ...sd,
+            ...stats,
             master: master.name,
-            level: mLevel,
+            masterId: master.id,
             hp: {
               ...(sd.hp || {}),
               max: hpTotal,
               value: Math.min(num(sd.hp?.value) || hpTotal, hpTotal),
-            },
-            ac: { value: acVal },
-            perception: { total: perc },
-            saves: {
-              fortitude: { total: fort },
-              reflex: { total: ref },
-              will: { total: will },
-            },
-            skills: {
-              acrobatics: { total: skillMod },
-              stealth: { total: skillMod },
             },
           },
         });
