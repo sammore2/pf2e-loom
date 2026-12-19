@@ -56,8 +56,19 @@ export function parseEidolon(html) {
   return { builds, attacks, skills, abilities };
 }
 
+const RUNE_KEYS = ['attack', 'striking', 'ac', 'resilient'];
+
+/** Runes the summoner's equipped handwraps of mighty blows and worn armor give its eidolon. Striking is 0-3 (striking to major). */
+export function summonerRunes(items = []) {
+  const on = (i) => { const d = i?.system || i?.data || {}; return Boolean(d.equipped || d.worn); };
+  const runesOf = (i) => (i?.system || i?.data || {}).runes || {};
+  const wraps = runesOf(items.find((i) => on(i) && /handwraps of mighty blows/i.test(i?.name || '')));
+  const armor = runesOf(items.find((i) => i?.type === 'armor' && on(i)));
+  return { attack: num(wraps.potency), striking: num(wraps.striking), ac: num(armor.potency), resilient: num(armor.resilient) };
+}
+
 /** What the eidolon's sheet still has to copy from its prepared summoner; null when it is up to date. */
-export function eidolonChanges(summonerSd, eidolonSd) {
+export function eidolonChanges(summonerSd, eidolonSd, runes = {}) {
   const change = {};
   if (num(eidolonSd.level) !== num(summonerSd.level)) change.level = num(summonerSd.level);
   const dc = num(summonerSd.spellcasting?.dc);
@@ -71,6 +82,10 @@ export function eidolonChanges(summonerSd, eidolonSd) {
     const rank = maxRank(own, shared?.effectiveRank || shared?.rank || 'U');
     if (rank !== own) change.skills = { ...change.skills, [key]: { rank } };
   }
+  // shortcut: runes are copied when the summoner syncs or its eidolon is opened, so a rune change shows only then
+  for (const key of RUNE_KEYS) {
+    if (num(eidolonSd.runes?.[key]) !== num(runes[key])) change.runes = { ...change.runes, [key]: num(runes[key]) };
+  }
   return Object.keys(change).length ? change : null;
 }
 
@@ -83,7 +98,8 @@ export function syncEidolon(summonerId) {
     const summoner = await api.get(`${actorPath(summonerId)}?populate=true`);
     const eidolon = summoner?.systemData?.eidolonId && await api.get(actorPath(summoner.systemData.eidolonId));
     if (eidolon?.systemData?.summonerId !== summonerId) return;
-    const change = eidolonChanges(prepareActorRow({ ...summoner, items: itemsArray(summoner.items) }).systemData, eidolon.systemData);
+    const items = itemsArray(summoner.items);
+    const change = eidolonChanges(prepareActorRow({ ...summoner, items }).systemData, eidolon.systemData, summonerRunes(items));
     if (!change) return;
     await api.put(actorPath(eidolon.id), { systemData: change });
     // Unlinked tokens carry their own copy of the numbers, and their HP bar reads it

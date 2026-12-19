@@ -29,6 +29,8 @@ import { rollAttack } from './scripts/roll-engine.mjs';
 import { registerCombatInitiative } from './scripts/combat-initiative.mjs';
 import { initI18n, localize } from './scripts/i18n.mjs';
 import { registerItemTooltips } from './scripts/item-tooltips.mjs';
+import { turnStartHealing, turnStartExpiredItems } from './scripts/turn-start.mjs';
+import { itemsArray, num } from './scripts/utils.mjs';
 
 function prepareData(row) {
   return prepareActorRow(row);
@@ -90,7 +92,34 @@ registerTokenConditionHooks();
 window.Loom.LoomHooks.on('combatTurn', (combat) => {
   void tickEndedTurnConditions(combat);
   void announceTurnActions(combat);
+  void applyTurnStart(combat);
 });
+
+// Start of a combatant's turn: fast healing, then Quick Alchemy items expire. GM only, so it runs once. Linked actors only: an unlinked cast has no item list.
+async function applyTurnStart(combat) {
+  if (!window.Loom?.user?.isGM || !Array.isArray(combat?.combatants) || !combat.combatants.length) return;
+  const current = Number(combat.currentTurn);
+  if (!Number.isInteger(current)) return;
+  const castId = String(combat.combatants[current]?.id || '');
+  if (!castId) return;
+  try {
+    const cast = await window.Loom.api.get(`/cast/${encodeURIComponent(castId)}`);
+    if (!cast?.id || !cast.isLinked || !cast.actorId) return;
+    const actor = await window.Loom.api.get(`/actors/${encodeURIComponent(cast.actorId)}?populate=true`);
+    const items = itemsArray(actor?.items);
+    const sd = prepareActorRow({ ...actor, items }).systemData;
+    const healed = turnStartHealing(sd, items);
+    if (healed > 0) {
+      await window.Loom.api.put(`/actors/${encodeURIComponent(actor.id)}`, { systemData: { hp: { value: num(sd.hp.value) + healed } } });
+      await sendChatCard(actor, { name: actor.name || localize('pf2e.combat.turnTitle'), glyph: '✚', type: localize('pf2e.combat.turnTitle'), desc: `+${healed} HP` });
+    }
+    for (const item of turnStartExpiredItems(items)) {
+      await window.Loom.api.delete(`/items/${encodeURIComponent(item.id)}`).catch((err) => console.warn('[pf2e] Could not remove a Quick Alchemy item:', err));
+    }
+  } catch (error) {
+    console.error(`[pf2e] Could not apply the turn start for Cast ${castId}:`, error);
+  }
+}
 
 // Start of a combatant's turn: post its action budget (resolveTurnActions) to chat. GM only, so it posts once.
 async function announceTurnActions(combat) {

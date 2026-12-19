@@ -223,6 +223,9 @@ export function buildCheck(actor, {
   };
 }
 
+/** An eidolon's unarmed Strikes carry its summoner's runes (see summonerRunes in eidolon.mjs). */
+const eidolonUnarmed = (sd, idata) => Boolean(sd.summonerId) && idata.category === 'unarmed';
+
 /** Eidolons and companions are stored as npcs, but their Strikes are computed like a character's. */
 const isStatBlock = (actor, sd) => actor?.type === 'npc' && !sd.summonerId && !sd.masterId;
 
@@ -249,7 +252,7 @@ export function buildStrike(actor, item, { attackIndex = 0, withoutLevelOverride
     const attrMod = num(sd.abilities?.[attrKey]?.value);
     const prof = proficiencyBonus(rank, level, withoutLevel);
     const itemBonus = num(idata.attackBonus);
-    base = attrMod + prof + itemBonus;
+    base = attrMod + prof + itemBonus + (eidolonUnarmed(sd, idata) ? num(sd.runes?.attack) : 0);
   }
 
   const traits = Array.isArray(idata.traits) ? [...idata.traits] : [];
@@ -286,6 +289,8 @@ export function buildDamage(actor, item, { critical = false, thrown = false, isR
     dmgFormula = rolls.join(' + ');
   }
   if (!dmgFormula) return null;
+  // Striking rune: the dice are multiplied (striking 2, greater 3, major 4)
+  if (eidolonUnarmed(sd, idata) && num(sd.runes?.striking) > 0) dmgFormula = dmgFormula.replace(/^(\d+)d/, (_, n) => `${Number(n) * (1 + num(sd.runes.striking))}d`);
 
   const ranged = isWeaponRanged(idata, { thrown, isRanged });
   const isThrown = (idata?.traits || []).some((t) => String(t).startsWith('thrown')) || !!idata?.thrown;
