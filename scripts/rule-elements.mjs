@@ -114,6 +114,12 @@ export function collectRuleElements(rawItems = [], initialRollOptions = [], acto
       if (!added) break;
     }
   };
+  // Target marks (TokenMark) are player toggles. An active one joins the options before the plain options settle.
+  const isMarkRule = (rule) => rule.key === 'TokenMark' && typeof rule.slug === 'string' && rule.slug.trim() !== '' && !rule.slug.includes('{');
+  const markOption = (rule) => `target:mark:${rule.slug.trim()}`;
+  for (const { rule } of ruleEntries) {
+    if (isMarkRule(rule) && actorSd?.rollOptions?.[markOption(rule)] === true) optionsSet.add(markOption(rule));
+  }
   settle();
 
   // Suboption toggles: mergeable rules for the same option join the first one. Values are decided once the plain options settled.
@@ -171,6 +177,15 @@ export function collectRuleElements(rawItems = [], initialRollOptions = [], acto
     toggles.push({ option, label: label || option, active: actorSd?.rollOptions?.[option] === true, alwaysActive: false, suboptions: [] });
   }
 
+  // Target marks: one toggle per distinct slug whose predicate passes (a mark listed by two items appears once).
+  for (const { rule } of ruleEntries) {
+    if (!isMarkRule(rule) || !evaluatePredicate(rule.predicate, optionsSet)) continue;
+    const option = markOption(rule);
+    if (toggles.some((t) => t.option === option)) continue;
+    const label = rule.slug.trim().split('-').filter(Boolean).map((w) => w[0].toUpperCase() + w.slice(1)).join(' ');
+    toggles.push({ option, label: label || option, active: actorSd?.rollOptions?.[option] === true, alwaysActive: false, suboptions: [] });
+  }
+
   const modifiers = [];
   const resistances = {};
   const weaknesses = {};
@@ -180,6 +195,8 @@ export function collectRuleElements(rawItems = [], initialRollOptions = [], acto
   const baseSpeeds = {};
   const senses = [];
   const strikes = [];
+  const mapRules = [];
+  const rollTwice = [];
 
   // Phase 2: functional elements evaluated against the full option set.
   for (const entry of ruleEntries) {
@@ -334,6 +351,23 @@ export function collectRuleElements(rawItems = [], initialRollOptions = [], acto
         break;
       }
 
+      case 'MultipleAttackPenalty': {
+        // Value of the second attack; checks.mjs doubles it for later attacks
+        const numVal = evaluateValue(rule.value, buildRuleContext(actorSd, item));
+        const selectorArr = expandSelectors(rule.selector ?? 'attack');
+        if (numVal === null || selectorArr.length === 0) break;
+        mapRules.push({ value: numVal, selectors: selectorArr, source: item.name || 'MultipleAttackPenalty' });
+        break;
+      }
+
+      case 'RollTwice': {
+        // Selectors stay as Foundry names (e.g. `will`, `all`): they are matched against rollSelectors()
+        const selectors = [rule.selector].flat().filter((s) => typeof s === 'string' && s.trim() !== '').map((s) => s.trim().toLowerCase());
+        if (!['higher', 'lower'].includes(rule.keep) || selectors.length === 0) break;
+        rollTwice.push({ keep: rule.keep, selectors, source: item.name || 'RollTwice' });
+        break;
+      }
+
       default:
         // Other rule element keys (ItemAlteration, ChoiceSet, ...) are ignored for now.
         break;
@@ -381,6 +415,23 @@ export function collectRuleElements(rawItems = [], initialRollOptions = [], acto
     senses,
     strikes,
     toggles,
+    mapRules,
+    rollTwice,
     rollOptions: Array.from(optionsSet),
   };
+}
+
+/**
+ * d20 expression of a roll. RollTwice rules and the dialog's Fortune/Misfortune both keep one die;
+ * a higher and a lower keep at once cancel out.
+ *
+ * @param {string} rollType normal, fortune or misfortune (the dialog choice)
+ * @param {{ keep: string }[]} rollTwice RollTwice rules that apply to the roll
+ * @returns {'1d20'|'2d20kh1'|'2d20kl1'}
+ */
+export function rollDiceExpr(rollType, rollTwice = []) {
+  const high = rollType === 'fortune' || rollTwice.some((r) => r.keep === 'higher');
+  const low = rollType === 'misfortune' || rollTwice.some((r) => r.keep === 'lower');
+  if (high === low) return '1d20';
+  return high ? '2d20kh1' : '2d20kl1';
 }

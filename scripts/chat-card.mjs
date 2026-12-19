@@ -258,6 +258,9 @@ export function renderPf2eRollCard(roll, esc) {
     `.trim();
   }
 
+  // RollTwice rules that applied to the roll (shown even without a DC)
+  for (const r of roll?.meta?.rollTwice || []) degreeHtml += `<div class="pf2e-roll-breakdown-note">🎲×2 ${safeEsc(r.source)}</div>`;
+
   // Basic save: the card states how much of the damage this target takes
   let basicNote = '';
   if (meta.isSpellSave && meta.basic && evaluation.degree) {

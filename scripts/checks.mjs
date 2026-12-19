@@ -6,7 +6,7 @@ import { getSetting } from './settings.mjs';
 import { getConditionModifiers } from './conditions.mjs';
 import { createModifier, resolveModifiers } from './modifiers.mjs';
 import { collectRuleElements } from './rule-elements.mjs';
-import { maxRank } from './progression.mjs';
+import { maxRank, RANK_ORDER } from './progression.mjs';
 import { itemsArray, readValue } from './utils.mjs';
 import { alterTraits, derivedRollOptions } from './item-alterations.mjs';
 
@@ -48,22 +48,23 @@ function situationalOptions(sd) {
  * Modifiers coming from the rule elements of the actor's items. The actor may be a
  * prepared row carrying `items` (array or collection); without items this is empty.
  */
-function actorRuleModifiers(actor, sd, extraOptions = []) {
+function actorRuleElements(actor, sd, extraOptions = []) {
   const raw = actor?.items;
   const items = Array.isArray(raw) ? raw : Array.isArray(raw?.contents) ? raw.contents : [];
-  if (items.length === 0) return [];
-  return collectRuleElements(items, [...situationalOptions(sd), ...extraOptions], sd).modifiers;
+  if (items.length === 0) return { modifiers: [], mapRules: [], rollTwice: [] };
+  return collectRuleElements(items, [...situationalOptions(sd), ...extraOptions], sd);
 }
 
 export const kebab = (s) => String(s || '').toLowerCase().replace(/['’]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
 /** Roll options describing the weapon of a Strike (`item:*` predicates). */
-export function strikeOptions(item, idata, ranged) {
+export function strikeOptions(item, idata, ranged, rank = null) {
   const data = idata || {};
   const traits = Array.isArray(data.traits) ? data.traits.map((t) => String(t).toLowerCase()).filter(Boolean) : [];
   if (data.agile && !traits.includes('agile')) traits.push('agile');
   if (data.finesse && !traits.includes('finesse')) traits.push('finesse');
   const options = ['item:type:weapon', ranged ? 'item:ranged' : 'item:melee'];
+  if (rank) options.push(`item:proficiency:rank:${RANK_ORDER[rank] ?? 0}`);
   for (const t of traits) options.push(`item:trait:${t}`, `item:${t}`);
   if (data.category) options.push(`item:category:${String(data.category).toLowerCase()}`);
   if (data.group) options.push(`item:group:${String(data.group).toLowerCase()}`);
@@ -169,15 +170,27 @@ export function buildCheck(actor, {
 
   // Collect modifiers from conditions and extras
   const conditionMods = getConditionModifiers(sd.conditions);
-  const allMods = [...conditionMods, ...actorRuleModifiers(actor, sd, extraOptions), ...extraModifiers];
+  const rules = actorRuleElements(actor, sd, extraOptions);
+  const allMods = [...conditionMods, ...rules.modifiers, ...extraModifiers];
 
-  // Multiple attack penalty if applicable
-  const map = multipleAttackPenalty(attackIndex, agile);
+  // Multiple attack penalty if applicable. A MultipleAttackPenalty rule (e.g. Flurry) replaces it when milder.
+  let map = multipleAttackPenalty(attackIndex, agile);
+  let mapSource = null;
+  if (attackIndex > 0) {
+    for (const r of rules.mapRules) {
+      if (!r.selectors.some((s) => selectors.includes(s))) continue;
+      const value = attackIndex >= 2 ? r.value * 2 : r.value;
+      if (value > map) {
+        map = value;
+        mapSource = r.source;
+      }
+    }
+  }
   if (map !== 0) {
     allMods.push(createModifier({
       id: `map-${attackIndex}`,
       slug: 'multiple-attack-penalty',
-      label: `MAP ${attackIndex + 1}`,
+      label: mapSource ? `MAP ${attackIndex + 1} (${mapSource})` : `MAP ${attackIndex + 1}`,
       type: 'untyped',
       value: map,
       selectors,
@@ -223,12 +236,13 @@ export function buildStrike(actor, item, { attackIndex = 0, withoutLevelOverride
   const directBonus = idata.bonus?.value ?? idata.bonus ?? (isNpcDirect ? idata.attackBonus : undefined);
   const isDirect = isNpcDirect && directBonus !== undefined && directBonus !== null;
 
+  const rank = maxRank(idata.rank, sd.derived?.attackRanks?.[idata.category]);
   let base = 0;
   if (isDirect) {
     base = num(directBonus);
   } else {
     const attrMod = num(sd.abilities?.[attrKey]?.value);
-    const prof = proficiencyBonus(maxRank(idata.rank, sd.derived?.attackRanks?.[idata.category]), level, withoutLevel);
+    const prof = proficiencyBonus(rank, level, withoutLevel);
     const itemBonus = num(idata.attackBonus);
     base = attrMod + prof + itemBonus;
   }
@@ -250,7 +264,7 @@ export function buildStrike(actor, item, { attackIndex = 0, withoutLevelOverride
     withoutLevelOverride: withoutLevel,
     extraModifiers,
     traits,
-    extraOptions: [...situationalOptions(sd), ...strikeOptions(item, idata, ranged)],
+    extraOptions: [...situationalOptions(sd), ...strikeOptions(item, idata, ranged, rank)],
   });
 }
 
@@ -283,7 +297,7 @@ export function buildDamage(actor, item, { critical = false, thrown = false, isR
   // Condition and item rule modifiers to damage (e.g. enfeebled, flat modifiers)
   const conditionMods = getConditionModifiers(sd.conditions);
   const resolved = resolveModifiers(
-    [...conditionMods, ...actorRuleModifiers(actor, sd, options)],
+    [...conditionMods, ...actorRuleElements(actor, sd, options).modifiers],
     ranged ? ['ranged-damage', 'damage'] : ['melee-damage', 'damage'],
     options,
   );

@@ -7,6 +7,7 @@ import { heightenSpell, spellRank } from './spellcasting.mjs';
 import { currentTargetIds, loadHolder } from './utils.mjs';
 import { spendActions } from './turn-actions.mjs';
 import { collectDegreeAdjustments, rollSelectors } from './degree-adjustments.mjs';
+import { collectRuleElements, rollDiceExpr } from './rule-elements.mjs';
 
 function num(v) {
   const n = Number(v);
@@ -56,9 +57,14 @@ async function baseRoll({ label, modifier = 0, actor = null, dc = null, rollType
   if (!choice) return null;
 
   const totalBonus = num(modifier) + num(choice.situational);
-  let diceExpr = '1d20';
-  if (choice.rollType === 'fortune') diceExpr = '2d20kh1';
-  else if (choice.rollType === 'misfortune') diceExpr = '2d20kl1';
+  // RollTwice rules that answer this roll's selectors, combined with the dialog's Fortune/Misfortune
+  const items = Array.isArray(actor?.items) ? actor.items : [];
+  const wanted = new Set(rollSelectors(extraMeta, rollType));
+  const rollTwice = items.length && rollType !== 'initiative'
+    ? collectRuleElements(items, actorData(actor).derived?.rollOptions || [], actorData(actor)).rollTwice
+      .filter((r) => r.selectors.some((s) => s === 'all' || wanted.has(s)))
+    : [];
+  const diceExpr = rollDiceExpr(choice.rollType, rollTwice);
 
   const formula = totalBonus !== 0 ? `${diceExpr} + ${totalBonus}` : diceExpr;
 
@@ -73,9 +79,9 @@ async function baseRoll({ label, modifier = 0, actor = null, dc = null, rollType
   };
   if (finalDC !== null && finalDC !== undefined) meta.dc = finalDC;
   if (choice.situational) meta.situational = choice.situational;
+  if (rollTwice.length) meta.rollTwice = rollTwice.map(({ keep, source }) => ({ keep, source }));
 
   // Degree adjustments travel with the roll; the chat card applies them. Initiative has no degree.
-  const items = Array.isArray(actor?.items) ? actor.items : [];
   if (items.length && rollType !== 'initiative') {
     const options = actorData(actor).derived?.rollOptions || [];
     const adjustments = collectDegreeAdjustments(items, rollSelectors(meta, rollType), options);
