@@ -3,6 +3,7 @@
 // The blast is a weapon-like object, so rollAttack and rollDamage read it as they read a Strike.
 import { itemsArray } from './utils.mjs';
 import { localize } from './i18n.mjs';
+import { prepareActorRow } from './prepare-data.mjs';
 
 /** Element → die, damage types and range (ft). The blast gets one more die at levels 5, 9, 13 and 17. */
 export const BLASTS = {
@@ -65,7 +66,8 @@ export async function elementalBlast(actor) {
   const { choose } = await import('./eidolon.mjs');
   const fresh = await api.get(`/actors/${encodeURIComponent(actor.id)}?populate=true`).catch(() => null);
   if (!fresh) return;
-  const sd = fresh.systemData || {};
+  // Prepared: the class DC rank that the class grants exists only there
+  const sd = prepareActorRow({ ...fresh, items: itemsArray(fresh.items) }).systemData;
   const pairs = knownElements(itemsArray(fresh.items))
     .flatMap((element) => BLASTS[element].types.map((damageType) => ({ element, damageType })));
 

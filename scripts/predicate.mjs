@@ -1,9 +1,19 @@
 // PF2E — scripts/predicate.mjs
 // Pure predicate evaluation for rule elements and modifiers (no SDK, no imports).
 
+const COMPARE = { gte: (a, b) => a >= b, gt: (a, b) => a > b, lte: (a, b) => a <= b, lt: (a, b) => a < b };
+
+/** Numbers a comparison side stands for: itself, or those of the options `side:N` (`self:level` → `self:level:5`). */
+function numbersOf(side, optionsSet) {
+  if (typeof side === 'number') return [side];
+  const prefix = `${side}:`;
+  return [...optionsSet].filter((o) => o.startsWith(prefix) && /^-?\d+(\.\d+)?$/.test(o.slice(prefix.length))).map((o) => Number(o.slice(prefix.length)));
+}
+
 /**
  * Evaluates a single predicate statement against the provided options set.
- * Supports string match, `not:` prefix and boolean objects (and, or, nor, not).
+ * Supports string match, `not:` prefix and boolean objects (and, or, nor, not)
+ * and comparisons such as `{ gte: ['self:level', 5] }`.
  *
  * @param {any} statement
  * @param {Set<string>} optionsSet
@@ -30,6 +40,11 @@ function evaluateStatement(statement, optionsSet) {
     }
     if (statement.not !== undefined) {
       return !evaluateStatement(statement.not, optionsSet);
+    }
+    for (const [key, compare] of Object.entries(COMPARE)) {
+      if (!Array.isArray(statement[key])) continue;
+      const [left, right] = statement[key].map((side) => numbersOf(side, optionsSet));
+      return (left ?? []).some((a) => (right ?? []).some((b) => compare(a, b)));
     }
   }
 

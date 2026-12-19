@@ -5,6 +5,7 @@ import { evaluatePredicate } from './predicate.mjs';
 import { evaluateValue } from './formula.mjs';
 import { expandSelectors } from './selectors.mjs';
 import { choiceLabel } from './utils.mjs';
+import { RANK_ORDER } from './progression.mjs';
 
 export { evaluatePredicate };
 
@@ -77,6 +78,13 @@ export function collectRuleElements(rawItems = [], initialRollOptions = [], acto
   const optionsSet = new Set(
     initialRollOptions instanceof Set ? initialRollOptions : Array.isArray(initialRollOptions) ? initialRollOptions : []
   );
+
+  // What numeric predicates compare against: {"gte":["self:level",5]}, {"gte":["skill:crafting:rank",2]}
+  if (Number.isFinite(Number(actorSd?.level ?? NaN))) optionsSet.add(`self:level:${Number(actorSd.level)}`);
+  for (const [slug, skill] of Object.entries(actorSd?.skills || {})) {
+    const rank = RANK_ORDER[skill?.effectiveRank || skill?.rank];
+    if (rank !== undefined) optionsSet.add(`skill:${slug}:rank:${rank}`);
+  }
 
   const ruleEntries = [];
   for (const item of items) {

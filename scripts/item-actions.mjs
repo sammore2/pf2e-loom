@@ -303,7 +303,7 @@ export async function addCompendiumItem(actorId, uuid) {
   if (pending.length) {
     const { chooseFrom } = await import('./eidolon.mjs');
     for (const { flag, choices } of pending) {
-      const labels = choices.map((c) => choiceLabel(c));
+      const labels = choices.map((c) => localize(`pf2e.skills.${c.value}`, choiceLabel(c)));
       // Equal labels (two owned weapons of one name) get " (2)", " (3)" so the picked name maps back to its choice
       const seen = new Map();
       const names = labels.map((l) => {

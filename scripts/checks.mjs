@@ -298,7 +298,8 @@ export function buildDamage(actor, item, { critical = false, thrown = false, isR
   const baseFormula = weaponDamageFormula(dmgFormula, strMod, !addStr);
 
   // Roll options of the weapon and situation, for predicates on modifiers and damage dice
-  const options = [...situationalOptions(sd), ...strikeOptions(item, idata, ranged)];
+  const rank = maxRank(idata.rank, sd.derived?.attackRanks?.[idata.category]);
+  const options = [...situationalOptions(sd), ...strikeOptions(item, idata, ranged, rank)];
   // The weapon's own `<id>-damage` selector reaches a modifier of a ChoiceSet that picked this weapon
   const damageSelectors = [...(ranged ? ['ranged-damage', 'damage'] : ['melee-damage', 'damage']), ...itemSelectors(item, ['damage'])];
 

@@ -102,3 +102,13 @@ test('the kept die is read from a two-die result, for fortune and misfortune', (
   assert.equal(extractNaturalD20(roll([15, 7], [false, true])), 15);
   assert.equal(extractNaturalD20(roll([15, 7], [true, false])), 7);
 });
+
+test('numeric predicates compare the level, a skill rank and the weapon rank', () => {
+  const rules = (predicate) => [{ id: 'x', name: 'X', type: 'feat', system: { rules: [{ key: 'FlatModifier', selector: 'will', value: 1, predicate }] } }];
+  const applies = (predicate, sd) => collectRuleElements(rules(predicate), [], sd).modifiers.length === 1;
+  const sd = { level: 5, skills: { crafting: { rank: 'E' } } };
+  assert.ok(applies([{ gte: ['self:level', 5] }], sd));
+  assert.ok(!applies([{ gte: ['self:level', 6] }], sd));
+  assert.ok(applies([{ lt: ['self:level', 10] }, { gte: ['skill:crafting:rank', 2] }], sd));
+  assert.ok(!applies([{ gte: ['target:level', 1] }], sd), 'an unknown value never passes');
+});
