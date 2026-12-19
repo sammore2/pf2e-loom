@@ -80,6 +80,8 @@ export function prepareActor(inputSd, rawItems = [], opts = {}) {
   if (sd.details?.sanctification) initialOptions.push(`self:${sd.details.sanctification}`);
   const ruleElements = collectRuleElements(items, initialOptions, sd);
   const allMods = [...conditionMods, ...ruleElements.modifiers];
+  // An eidolon has its summoner's runes: armor potency on AC, resilient on saves (copied by eidolon.mjs)
+  const runes = sd.summonerId ? sd.runes || {} : {};
 
   sd.derived = sd.derived || {};
   sd.derived.resistances = ruleElements.resistances;
@@ -169,7 +171,7 @@ export function prepareActor(inputSd, rawItems = [], opts = {}) {
     });
   }
   const acRes = resolveModifiers(allMods, ['ac'], ruleElements.rollOptions);
-  sd.armor.value = baseAC + acRes.total;
+  sd.armor.value = baseAC + acRes.total + num(runes.ac);
   sd.armor.breakdown = acRes.breakdown;
 
   // 4. Saves
@@ -189,7 +191,7 @@ export function prepareActor(inputSd, rawItems = [], opts = {}) {
     }
 
     const saveRes = resolveModifiers(allMods, ['all-checks', 'saves', saveKey, `${attrKey}-checks`], ruleElements.rollOptions);
-    entry.total = baseSave + saveRes.total;
+    entry.total = baseSave + saveRes.total + num(runes.resilient);
     entry.breakdown = saveRes.breakdown;
   }
 
