@@ -6,6 +6,7 @@ import { resolvePersistentTurnEnd } from './scripts/persistent-damage.mjs';
 import { registerTrackerHooks } from './scripts/tracker-hooks.mjs';
 import { registerEidolonHooks } from './scripts/eidolon.mjs';
 import { registerCompanionHooks } from './scripts/companion.mjs';
+import { registerFamiliarHooks } from './scripts/familiar.mjs';
 import { registerTokenConditionHooks } from './scripts/token-conditions.mjs';
 import { registerSettings } from './scripts/settings.mjs';
 import { getDefaultData } from './scripts/schema.mjs';
@@ -84,6 +85,7 @@ if (typeof window !== 'undefined') {
 registerTrackerHooks();
 registerEidolonHooks();
 registerCompanionHooks();
+registerFamiliarHooks();
 registerTokenConditionHooks();
 window.Loom.LoomHooks.on('combatTurn', (combat) => {
   void tickEndedTurnConditions(combat);
