@@ -6,6 +6,7 @@ import { localize } from './i18n.mjs';
 import { heightenSpell, spellRank } from './spellcasting.mjs';
 import { currentTargetIds, loadHolder } from './utils.mjs';
 import { spendActions } from './turn-actions.mjs';
+import { collectDegreeAdjustments, rollSelectors } from './degree-adjustments.mjs';
 
 function num(v) {
   const n = Number(v);
@@ -72,6 +73,14 @@ async function baseRoll({ label, modifier = 0, actor = null, dc = null, rollType
   };
   if (finalDC !== null && finalDC !== undefined) meta.dc = finalDC;
   if (choice.situational) meta.situational = choice.situational;
+
+  // Degree adjustments travel with the roll; the chat card applies them. Initiative has no degree.
+  const items = Array.isArray(actor?.items) ? actor.items : [];
+  if (items.length && rollType !== 'initiative') {
+    const options = actorData(actor).derived?.rollOptions || [];
+    const adjustments = collectDegreeAdjustments(items, rollSelectors(meta, rollType), options);
+    if (adjustments.length) meta.degreeAdjustments = adjustments;
+  }
 
   if (window.Loom?.dispatchRoll) {
     window.Loom.dispatchRoll({
