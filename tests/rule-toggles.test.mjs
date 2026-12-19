@@ -31,11 +31,11 @@ test('a toggleable RollOption is listed and feeds its modifier only when switche
   ]);
 
   const off = collectRuleElements([feat], [], { rollOptions: {} });
-  assert.deepEqual(off.toggles, [{ option: 'furious-strike', label: 'Furious Focus', active: false }]);
+  assert.deepEqual(off.toggles, [{ option: 'furious-strike', label: 'Furious Focus', active: false, alwaysActive: false, suboptions: [] }]);
   assert.equal(off.modifiers.length, 0);
 
   const on = collectRuleElements([feat], [], { rollOptions: { 'furious-strike': true } });
-  assert.deepEqual(on.toggles, [{ option: 'furious-strike', label: 'Furious Focus', active: true }]);
+  assert.deepEqual(on.toggles, [{ option: 'furious-strike', label: 'Furious Focus', active: true, alwaysActive: false, suboptions: [] }]);
   assert.equal(on.modifiers.length, 1);
   assert.equal(on.modifiers[0].value, 2);
 });

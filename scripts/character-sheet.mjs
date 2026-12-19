@@ -320,6 +320,14 @@ export class Pf2eCharacterSheet extends LoomHandlebarsMixin(LoomActorSheet) {
         void this._onSelectAction(select.dataset.action, select.value, select);
         return;
       }
+      const suboption = e.target?.closest?.('select[data-suboption]');
+      if (suboption) {
+        void this._updateSystemData((sd) => {
+          sd.rollSuboptions = { ...sd.rollSuboptions, [suboption.dataset.suboption]: suboption.value };
+          return sd;
+        });
+        return;
+      }
       this._onChangeForm(e);
     });
 
