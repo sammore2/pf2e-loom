@@ -166,6 +166,8 @@ export function dailyPreparation(inputSd) {
 
   // Versatile vials refill to their maximum, which depends on Intelligence
   if (sd.versatileVials !== undefined) sd.versatileVials = vialState(sd).max;
+  // Spellstrike recharges each day
+  if (sd.spellstrikeSpent !== undefined) sd.spellstrikeSpent = false;
 
   return { systemData: sd };
 }

@@ -501,6 +501,16 @@
       "indomitable": "Indomável",
       "chooseSpec": "Escolha uma especialização"
     },
+    "spellstrike": {
+      "title": "Spellstrike",
+      "spell": "Magia",
+      "weapon": "Arma",
+      "noSpells": "Nenhuma magia pode ser usada com o Golpe Arcano agora.",
+      "spent": "O Spellstrike está gasto. Recarregar ou usar mesmo assim?",
+      "recharge": "Recarregar (◆)",
+      "useAnyway": "Usar mesmo assim",
+      "recharged": "Spellstrike recarregado."
+    },
     "exploration": {
       "none": "— Nenhuma —",
       "avoidNotice": "Evitar Notar (Furtividade)",
