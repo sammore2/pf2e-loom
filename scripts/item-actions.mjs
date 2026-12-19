@@ -336,9 +336,13 @@ export async function useItemAction(actor, item, { apply = false } = {}) {
   const frequency = (item.system || item.data || {}).frequency;
   const usesCtx = apply && frequency ? { sd: actor.systemData || {}, now: window.Loom?.time?.now, turnKey: (await findTurn(actor.id))?.key } : null;
   const uses = usesCtx ? usesLeft(frequency, actor.systemData?.itemUses?.[item.id], usesCtx) : null;
-  if (uses?.left <= 0 && !(await choose(item.name, localize('pf2e.actions.noUsesLeft', '{name} has no uses left. Use it anyway?', { name: item.name }), [
-    { action: 'use', label: localize('pf2e.actions.useAnyway', 'Use anyway'), variant: 'primary', callback: () => 'use' },
-  ]))) return;
+  if (uses?.left <= 0) {
+    const question = document.createElement('p');
+    question.textContent = localize('pf2e.actions.noUsesLeft', '{name} has no uses left. Use it anyway?', { name: item.name });
+    if (!(await choose(item.name, question, [
+      { action: 'use', label: localize('pf2e.actions.useAnyway', 'Use anyway'), variant: 'primary', callback: () => 'use' },
+    ]))) return;
+  }
   const paid = apply ? await chooseCost(actor, cost) : cost;
   if (paid === null) return;
   if (apply && !actor.systemData?.summonerId && opensEidolon(item) && !(await openEidolon(actor))) return;

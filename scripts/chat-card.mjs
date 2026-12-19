@@ -254,7 +254,7 @@ export function renderPf2eRollCard(roll, esc) {
         <span class="pf2e-degree-title">${icon} ${label}</span>
         ${dcInfo}
       </div>
-      ${evaluation.adjustedBy ? `<div class="pf2e-roll-breakdown-note">↑ ${safeEsc(evaluation.adjustedBy)}</div>` : ''}
+      ${evaluation.adjustedBy ? `<div class="pf2e-roll-breakdown-note">⇅ ${safeEsc(evaluation.adjustedBy)}</div>` : ''}
     `.trim();
   }
 

@@ -197,7 +197,7 @@ export function collectRuleElements(rawItems = [], initialRollOptions = [], acto
             type,
             value: numVal,
             selectors: selectorArr,
-            predicate: rule.predicate,
+            // No predicate: it passed above, and whoever resolves the modifiers does not have every option (self:effect:rage)
           })
         );
         break;

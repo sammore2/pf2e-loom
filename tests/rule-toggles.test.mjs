@@ -2,6 +2,16 @@
 // Roll option toggles, item-option predicates on Strike damage, and AdjustModifier rule elements.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { prepareActorRow as prepareRow } from '../scripts/prepare-data.mjs';
+import { buildDamage as damageOf } from '../scripts/checks.mjs';
+
+test('a bonus that needs an active effect reaches the damage of a Strike', () => {
+  const effect = { id: 'e', name: 'Effect: Rage', type: 'effect', system: { rules: [] } };
+  const rage = { id: 'r', name: 'Rage', type: 'action', system: { rules: [{ key: 'FlatModifier', selector: 'strike-damage', slug: 'rage', value: 2, predicate: ['self:effect:rage'] }] } };
+  const axe = { id: 'a', name: 'Axe', type: 'weapon', system: { damage: '1d8', category: 'martial', rank: 'T' } };
+  const formula = (items) => damageOf(prepareRow({ id: 'p', type: 'character', items, systemData: { level: 1, abilities: { str: { value: 4 } } } }), axe).formula;
+  assert.notEqual(formula([rage, effect, axe]), formula([rage, axe]));
+});
 import { collectRuleElements } from '../scripts/rule-elements.mjs';
 import { buildDamage } from '../scripts/checks.mjs';
 
