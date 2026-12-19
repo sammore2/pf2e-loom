@@ -455,7 +455,12 @@
       "alreadyOnSheet": "{name} is already on the sheet.",
       "addedToSheet": "{name} added to {actor}.",
       "addFailed": "No permission to change {actor}.",
-      "unlinkedTarget": "{name} is not linked to a sheet, so it cannot hold effects."
+      "unlinkedTarget": "{name} is not linked to a sheet, so it cannot hold effects.",
+      "strikeButton": "Strike",
+      "chooseWeapon": "Strike with which weapon?",
+      "firstAttack": "1st attack",
+      "secondAttack": "2nd attack",
+      "thirdAttack": "3rd attack"
     },
     "eidolon": {
       "chooseType": "Choose your eidolon",

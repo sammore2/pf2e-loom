@@ -4,14 +4,15 @@
 import { SAVE_KEYS, SKILL_ABILITIES } from './config.mjs';
 import { currentTargetIds, getItemType, itemsArray, loadHolder, num, readActionCost, readDescription, readValue } from './utils.mjs';
 import { evaluateValue } from './formula.mjs';
-import { buildRuleContext, extractRules } from './rule-elements.mjs';
+import { buildRuleContext, collectRuleElements, extractRules } from './rule-elements.mjs';
+import { readStrikes, strikeChoices } from './strike-actions.mjs';
 import { applyChoices, choiceLabel, pendingChoices } from './choice-sets.mjs';
 import { prepareActorRow } from './prepare-data.mjs';
 import { consumeSpellResource, heightenSpell, spellRank, validateSpellCast } from './spellcasting.mjs';
 import { chooseCost, spendActions } from './turn-actions.mjs';
-import { rollCheck, rollPerception, rollSkill, spellDamageParts } from './roll-engine.mjs';
+import { rollAttack, rollCheck, rollPerception, rollSkill, spellDamageParts } from './roll-engine.mjs';
 import { renderSpellSaveBar, sendChatCard } from './chat-card.mjs';
-import { openEidolon, opensEidolon } from './eidolon.mjs';
+import { choose, openEidolon, opensEidolon } from './eidolon.mjs';
 import { openCompanion, opensCompanion } from './companion.mjs';
 import { classActionOptions, classEffectItem } from './class-actions.mjs';
 import { localize } from './i18n.mjs';
@@ -192,6 +193,11 @@ export function renderItemButtons(actor, item, { effectsOnly = false } = {}) {
   const buttons = [];
   let saves = '';
   if (!effectsOnly) {
+    // Abilities that tell their user to make Strikes get one button per Strike, before the rest
+    const strikes = ['action', 'feat'].includes(getItemType(item)) ? readStrikes(sourceText(item)) : null;
+    for (let i = 0; strikes && i < strikes.count; i++) {
+      buttons.push(button({ ...base, act: 'strike', kind: strikes.kind }, `⚔️ ${localize('pf2e.actions.strikeButton', 'Strike')}${strikes.count > 1 ? ` ${i + 1}` : ''}`));
+    }
     for (const c of checks) {
       if (c.kind === 'save') {
         saves += renderSpellSaveBar({
@@ -443,7 +449,7 @@ export async function castSpell(actorId, itemId, { castRank: wantedRank = 0, slo
 
 /** Click on one of the buttons made by renderItemButtons. */
 export async function runItemButton(btn) {
-  const { actorId, act, name, skill, defense, dc, formula, type, castKey, uuid, modifier, option: optionKey } = btn.dataset;
+  const { actorId, act, name, skill, defense, dc, formula, type, castKey, uuid, modifier, option: optionKey, kind } = btn.dataset;
   if (act === 'effect' || act === 'grant') {
     const targets = act === 'effect' ? currentTargetIds() : [];
     if (!targets.length) return addCompendiumItem(actorId, uuid);
@@ -478,6 +484,26 @@ export async function runItemButton(btn) {
       meta: { label: name, system: 'pf2e', rollType: castKey ? 'spellDamage' : 'damage', damageType: type, ...(castKey ? { castKey, ts: Date.now() } : {}) },
     });
     return undefined;
+  }
+  if (act === 'strike') {
+    const actor = await window.Loom.api.get(`/actors/${encodeURIComponent(actorId)}?populate=true`).catch(() => null);
+    if (!actor) return undefined;
+    const items = itemsArray(actor.items);
+    const choices = strikeChoices(items, collectRuleElements(items, [], prepareActorRow(actor).systemData).strikes, kind, localize('pf2e.sheets.unarmedStrike', 'Unarmed Strike'));
+    const select = document.createElement('select');
+    select.className = 'tat-in';
+    choices.forEach((c, i) => select.add(new Option(c.name || '?', String(i))));
+    // The three buttons are the Strikes of one action: the attack index sets the multiple attack penalty
+    const attacks = ['firstAttack', 'secondAttack', 'thirdAttack'].map((key, n) => ({
+      action: key,
+      label: localize(`pf2e.actions.${key}`, ['1st attack', '2nd attack', '3rd attack'][n]),
+      callback: () => `${select.value}:${n}`,
+    }));
+    attacks[0].variant = 'primary';
+    const picked = await choose(localize('pf2e.actions.chooseWeapon', 'Strike with which weapon?'), select, attacks);
+    if (picked === null) return undefined;
+    const [index, attack] = picked.split(':').map(Number);
+    return rollAttack(actor, choices[index], attack, { free: true });
   }
   const actor = await window.Loom.api.get(`/actors/${encodeURIComponent(actorId)}?populate=true`).catch(() => null);
   if (!actor) return undefined;
