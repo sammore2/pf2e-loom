@@ -296,13 +296,20 @@ export async function addCompendiumItem(actorId, uuid) {
     toast('pf2e.actions.alreadyOnSheet', '{name} is already on the sheet.', { name: entry.name });
     return true;
   }
+  const sd = prepareActorRow(actor).systemData;
   const picks = {};
-  const pending = pendingChoices(entry);
+  const pending = pendingChoices(entry, { items: itemsArray(actor.items), sd });
   if (pending.length) {
     const { chooseFrom } = await import('./eidolon.mjs');
     for (const { flag, choices } of pending) {
       const labels = choices.map((c) => choiceLabel(c));
-      const names = choices.map((c, i) => (labels.filter((l) => l === labels[i]).length > 1 ? `${labels[i]} (${c.value})` : labels[i]));
+      // Equal labels (two owned weapons of one name) get " (2)", " (3)" so the picked name maps back to its choice
+      const seen = new Map();
+      const names = labels.map((l) => {
+        const n = (seen.get(l) || 0) + 1;
+        seen.set(l, n);
+        return n > 1 ? `${l} (${n})` : l;
+      });
       const chosen = await chooseFrom(localize('pf2e.actions.chooseOption', 'Choose an option for {name}', { name: entry.name }), names);
       if (!names.includes(chosen)) return false;
       picks[flag] = choices[names.indexOf(chosen)].value;
@@ -313,7 +320,6 @@ export async function addCompendiumItem(actorId, uuid) {
   try {
     await api.post(`/actors/${encodeURIComponent(actor.id)}/items`, { name: entry.name, type: entry.type, imgUrl: entry.imgUrl || '', data: resolved.data });
     added = true;
-    const sd = prepareActorRow(actor).systemData;
     const ctx = buildRuleContext(sd, resolved);
     const temp = Math.max(0, ...extractRules(resolved).filter((r) => r?.key === 'TempHP').map((r) => evaluateValue(r.value, ctx) ?? 0));
     // Temporary HP does not stack: the higher amount stays.

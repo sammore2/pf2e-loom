@@ -72,6 +72,9 @@ export function strikeOptions(item, idata, ranged) {
   return options;
 }
 
+/** Selectors that reach an item picked by a ChoiceSet: `<id>-<suffix>`, lowercased like the selectors of rules. */
+const itemSelectors = (item, suffixes) => (item?.id ? suffixes.map((s) => `${String(item.id)}-${s}`.toLowerCase()) : []);
+
 /**
  * Weapon data with the traits altered by item rule elements (ItemAlteration, AdjustStrike).
  * Agile and finesse follow the altered traits; the weapon's own data is not changed.
@@ -152,6 +155,7 @@ export function buildCheck(actor, {
   directTotal = null,
   withoutLevelOverride = null,
   extraOptions = [],
+  extraSelectors = [],
 } = {}) {
   const sd = actorData(actor);
   const withoutLevel = withoutLevelOverride !== null ? withoutLevelOverride : isProficiencyWithoutLevel();
@@ -160,6 +164,7 @@ export function buildCheck(actor, {
   const selectors = ['all-checks'];
   if (statistic) selectors.push(statistic.toLowerCase());
   if (selector) selectors.push(selector.toLowerCase());
+  selectors.push(...extraSelectors);
 
   // Base value determination
   let base = 0;
@@ -251,6 +256,7 @@ export function buildStrike(actor, item, { attackIndex = 0, withoutLevelOverride
     extraModifiers,
     traits,
     extraOptions: [...situationalOptions(sd), ...strikeOptions(item, idata, ranged)],
+    extraSelectors: itemSelectors(item, ['attack', 'attack-roll']),
   });
 }
 
@@ -279,12 +285,14 @@ export function buildDamage(actor, item, { critical = false, thrown = false, isR
 
   // Roll options of the weapon and situation, for predicates on modifiers and damage dice
   const options = [...situationalOptions(sd), ...strikeOptions(item, idata, ranged)];
+  // The weapon's own `<id>-damage` selector reaches a modifier of a ChoiceSet that picked this weapon
+  const damageSelectors = [...(ranged ? ['ranged-damage', 'damage'] : ['melee-damage', 'damage']), ...itemSelectors(item, ['damage'])];
 
   // Condition and item rule modifiers to damage (e.g. enfeebled, flat modifiers)
   const conditionMods = getConditionModifiers(sd.conditions);
   const resolved = resolveModifiers(
     [...conditionMods, ...actorRuleModifiers(actor, sd, options)],
-    ranged ? ['ranged-damage', 'damage'] : ['melee-damage', 'damage'],
+    damageSelectors,
     options,
   );
 
@@ -292,7 +300,7 @@ export function buildDamage(actor, item, { critical = false, thrown = false, isR
   const rawItems = actor?.items;
   const items = Array.isArray(rawItems) ? rawItems : Array.isArray(rawItems?.contents) ? rawItems.contents : [];
   const rules = collectRuleElements(items, options, sd);
-  const selectors = ranged ? ['ranged-damage', 'damage'] : ['melee-damage', 'damage'];
+  const selectors = damageSelectors;
 
   const extraCritDice = [];
   const extraNormalDice = [];
