@@ -4,6 +4,8 @@ import { SystemRegistry, defineSystem, statusEffects, sheets } from '/_loom/sdk/
 import { tickTurnEndConditions, resolveTurnActions } from './scripts/conditions.mjs';
 import { resolvePersistentTurnEnd } from './scripts/persistent-damage.mjs';
 import { registerTrackerHooks } from './scripts/tracker-hooks.mjs';
+import { registerEidolonHooks } from './scripts/eidolon.mjs';
+import { registerCompanionHooks } from './scripts/companion.mjs';
 import { registerTokenConditionHooks } from './scripts/token-conditions.mjs';
 import { registerSettings } from './scripts/settings.mjs';
 import { getDefaultData } from './scripts/schema.mjs';
@@ -21,9 +23,11 @@ import { Pf2eItemSheet } from './scripts/item-sheet.mjs';
 import { Pf2eCompendiumBrowser } from './scripts/compendium-browser.mjs';
 import { Pf2eGmToolsDialog } from './scripts/gm-tools-sheet.mjs';
 import { registerChatWrapper, sendChatCard } from './scripts/chat-card.mjs';
+import { castSpell, useItemAction } from './scripts/item-actions.mjs';
 import { rollAttack } from './scripts/roll-engine.mjs';
 import { registerCombatInitiative } from './scripts/combat-initiative.mjs';
 import { initI18n, localize } from './scripts/i18n.mjs';
+import { registerItemTooltips } from './scripts/item-tooltips.mjs';
 
 function prepareData(row) {
   return prepareActorRow(row);
@@ -32,33 +36,28 @@ function prepareData(row) {
 initI18n();
 registerSettings();
 registerCombatInitiative();
+registerItemTooltips();
 
 SystemRegistry.register(defineSystem({
   id: SYSTEM_ID,
   title: 'PF2E',
   version: '0.1.0',
   actorTypes: ['character', 'npc', 'group', 'hazard', 'familiar', 'vehicle'],
-  itemTypes: ['ancestry', 'heritage', 'background', 'class', 'feat', 'action', 'weapon', 'armor', 'shield', 'equipment', 'consumable', 'spell', 'formula'],
+  itemTypes: ['ancestry', 'heritage', 'background', 'class', 'feat', 'action', 'weapon', 'armor', 'shield', 'equipment', 'consumable', 'spell', 'formula', 'effect'],
   getDefaultData,
   getSheetSchema,
   getItemSheetSchema,
   prepareData,
   async useItem(actorId, itemId) {
     if (!actorId || !itemId || typeof window === 'undefined') return;
-    const openSheet = window.Loom?.windowManager?.get?.(`actor-sheet-${actorId}`);
     const actor = await window.Loom?.api?.get?.(`/actors/${encodeURIComponent(actorId)}?populate=true`).catch(() => null);
     if (!actor) return;
     const item = (actor.items || []).find((i) => i && String(i.id) === String(itemId))
       ?? await window.Loom?.api?.get?.(`/items/${encodeURIComponent(itemId)}`).catch(() => null);
     if (!item) return;
     if (item.type === 'weapon') return rollAttack(actor, item, 0);
-    if (item.type === 'spell' && openSheet?.onAction) return openSheet.onAction('cast-spell', item.id);
-    const sdata = item.system || item.data || {};
-    const rawRange = sdata.range?.value ?? sdata.range;
-    const rangeVal = typeof rawRange === 'number' ? rawRange : typeof rawRange === 'string' ? Number(rawRange.match(/[\d.]+/)?.[0]) : NaN;
-    const castRange = Number.isFinite(rangeVal) && rangeVal > 0 ? rangeVal : undefined;
-    window.Loom?.itemUsed?.(actor.id, item.id, castRange ? { range: castRange } : undefined);
-    void sendChatCard(actor, { name: item.name, glyph: '◆', type: item.type, desc: '' });
+    if (item.type === 'spell') return castSpell(actor.id, item.id);
+    return useItemAction(actor, item, { apply: true });
   },
 }));
 
@@ -83,6 +82,8 @@ if (typeof window !== 'undefined') {
 // Only the GM writes. The combatant whose turn just ended is the one before the new current index.
 // A linked cast keeps its conditions on the actor; an unlinked cast keeps them on the cast.
 registerTrackerHooks();
+registerEidolonHooks();
+registerCompanionHooks();
 registerTokenConditionHooks();
 window.Loom.LoomHooks.on('combatTurn', (combat) => {
   void tickEndedTurnConditions(combat);

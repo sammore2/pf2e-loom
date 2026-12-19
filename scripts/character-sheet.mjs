@@ -6,12 +6,13 @@
 import { xpProgress } from './rules.mjs';
 import { LoomHandlebarsMixin, LoomActorSheet, api, windowManager, LoomDialog } from '/_loom/sdk/index.js';
 import { ATTRIBUTE_KEYS, SKILL_ABILITIES, SAVE_KEYS, CONDITIONS, RANK_KEYS, ITEM_TYPE_ICON } from './config.mjs';
-import { fmtMod, setPathValue, resolveActorPortrait, getItemType, getActorType, readValue, readDescription, readActionCost, normalizeItemData, promptLoomInput, currentTargetIds } from './utils.mjs';
+import { fmtMod, setPathValue, resolveActorPortrait, getItemType, getActorType, readValue, readDescription, readActionCost, normalizeItemData, promptLoomInput, withRemovedConditions } from './utils.mjs';
 import { toggleNativeCondition, syncEquippedEffect, removeItemEffects, applyItemEffect } from './effects.mjs';
 import { getDefaultData } from './schema.mjs';
+import { getWornArmor, resolveArmorStats } from './equipment.mjs';
 import { prepareActorRow } from './prepare-data.mjs';
 import { proficiencyBonus, multipleAttackPenalty } from './rules.mjs';
-import { buildStrike } from './checks.mjs';
+import { buildStrike, itemData } from './checks.mjs';
 import {
   rollCheck,
   rollSkill,
@@ -23,10 +24,16 @@ import {
   rollSpellAttack,
   rollSpellDamage,
   rollSpellSave,
+  spellDamageParts,
 } from './roll-engine.mjs';
+import { actionGlyph, castSpell, useItemAction } from './item-actions.mjs';
+import { linksSheet, openLinkedSheet } from './companion.mjs';
+import { readTurn, spendActions, turnState } from './turn-actions.mjs';
+import { resolveItemIcon, standardActionIcon } from './item-icons.mjs';
+import { syncSpellPools } from './progression.mjs';
 import { Pf2eItemSheet } from './item-sheet.mjs';
 import { Pf2eCompendiumBrowser } from './compendium-browser.mjs';
-import { sendChatCard, renderSpellSaveBar } from './chat-card.mjs';
+import { sendChatCard } from './chat-card.mjs';
 import { localize } from './i18n.mjs';
 import { collectRuleElements } from './rule-elements.mjs';
 import {
@@ -41,13 +48,13 @@ import {
 } from './damage.mjs';
 import { parsePersistentInput } from './persistent-damage.mjs';
 import {
-  validateSpellCast,
-  consumeSpellResource,
   refocusActor,
+  restRecovery,
   dailyPreparation,
   spendHeroPoint,
   heroicRecovery,
   heightenSpell,
+  spellRank,
 } from './spellcasting.mjs';
 import { Pf2eCharacterBuilderDialog } from './character-builder-dialog.mjs';
 import { Pf2eLevelUpDialog } from './level-up-dialog.mjs';
@@ -88,23 +95,6 @@ function rankPips(rank) {
   const count = r === 'L' ? 4 : r === 'M' ? 3 : r === 'E' ? 2 : r === 'T' ? 1 : 0;
   return [1, 2, 3, 4].map((n) => ({ n, filled: n <= count }));
 }
-
-function formatActionGlyph(cost) {
-  if (cost && typeof cost === 'object') {
-    cost = readActionCost(cost);
-  }
-  const str = String(cost || '').trim();
-  if (str === '1' || str === '1A') return '◆';
-  if (str === '2' || str === '2A') return '◆◆';
-  if (str === '3' || str === '3A') return '◆◆◆';
-  if (/^1\s*to\s*3$/i.test(str)) return '◆-◆◆◆';
-  if (/^1\s*or\s*2$/i.test(str)) return '◆/◆◆';
-  if (/^2\s*or\s*3$/i.test(str)) return '◆◆/◆◆◆';
-  if (str.toLowerCase() === 'reaction' || str.toUpperCase() === 'R') return '↺';
-  if (str.toLowerCase() === 'free' || str.toUpperCase() === 'F') return '◇';
-  return str || '◆';
-}
-
 
 export async function showRecallKnowledgeDialog(actor) {
   if (typeof LoomDialog === 'undefined' || !LoomDialog.wait) {
@@ -183,11 +173,11 @@ export async function showRecallKnowledgeDialog(actor) {
 }
 
 export class Pf2eCharacterSheet extends LoomHandlebarsMixin(LoomActorSheet) {
-  static DEFAULT_OPTIONS = { position: { width: 740, height: 800 } };
+  static DEFAULT_OPTIONS = { position: { width: 920, height: 780 } };
 
   _activeTab = 'overview';
-  // Marcadores de ação do turno: só memória da janela, nunca salvam.
-  _turnState = { spent: [false, false, false], reactionSpent: false };
+  // Ações gastas no turno, lidas de turn-actions.mjs.
+  _turnState = { key: '', spent: 0, reactionSpent: false };
   _formSaveTimer;
   _pendingFields = new Map();
   _focusedField = null;
@@ -220,6 +210,8 @@ export class Pf2eCharacterSheet extends LoomHandlebarsMixin(LoomActorSheet) {
 
   async mount() {
     await super.mount();
+    const onTurn = () => void this._refreshTurn();
+    for (const hook of ['combatStart', 'combatTurn', 'combatEnd']) window.Loom?.LoomHooks?.on?.(hook, onTurn);
     this._applyActiveTab();
     this._applyActionMode();
     this._attachListeners();
@@ -231,6 +223,31 @@ export class Pf2eCharacterSheet extends LoomHandlebarsMixin(LoomActorSheet) {
     this._applyActionMode();
     this._attachListeners();
     this._restoreFocus();
+  }
+
+  async _refreshTurn() {
+    if (!this.document || !this.element?.isConnected) return;
+    this._turnState = await readTurn(this.document);
+    this._applyTurnPips();
+  }
+
+  _applyTurnPips() {
+    const { spent, reactionSpent, budget } = this._turnState;
+    this.element?.querySelectorAll('[data-action="action-pip"]').forEach((pip) => {
+      const idx = num(pip.dataset.idx);
+      // O quarto marcador só existe com Acelerado; com Lento os últimos somem.
+      pip.hidden = idx >= (budget?.actions ?? 3);
+      pip.classList.toggle('spent', idx < spent);
+    });
+    this.element?.querySelector('[data-action="reaction-pip"]')?.classList.toggle('spent', reactionSpent);
+  }
+
+  async _saveTurn(change) {
+    const { budget, ...state } = { ...await readTurn(this.document), ...change };
+    this._turnState = { ...state, budget };
+    this._applyTurnPips();
+    await api.put(`${this.apiRoute}/${this.document.id}`, { systemData: { turnState: state } });
+    await this._reloadDocument();
   }
 
   _applyActiveTab() {
@@ -250,13 +267,7 @@ export class Pf2eCharacterSheet extends LoomHandlebarsMixin(LoomActorSheet) {
         titleEl.textContent = activeBtn.title;
       }
     }
-    // Estado dos marcadores de ação (só memória) reaplicado após cada render.
-    root.querySelectorAll('[data-action="action-pip"]').forEach((pip) => {
-      const idx = num(pip.dataset.idx);
-      pip.classList.toggle('spent', !!this._turnState.spent[idx]);
-    });
-    const react = root.querySelector('[data-action="reaction-pip"]');
-    if (react) react.classList.toggle('spent', !!this._turnState.reactionSpent);
+    void this._refreshTurn();
   }
 
   _applyActionMode() {
@@ -405,13 +416,11 @@ export class Pf2eCharacterSheet extends LoomHandlebarsMixin(LoomActorSheet) {
       const mergedData = { ...baseData, ...normalizedRaw };
       if (rawData.rules) mergedData.rules = rawData.rules;
       if (rawData.duration) mergedData.duration = rawData.duration;
-      await api.post('/items', {
-        worldId: window.Loom?.world?.id || this.document.worldId,
+      await api.post(`/actors/${this.document.id}/items`, {
         name: source.name,
         type: itemType,
         imgUrl: source.imgUrl || source.img || '',
         data: mergedData,
-        actorId: this.document.id,
       });
       await this._reloadDocument();
     } catch (err) {
@@ -471,6 +480,12 @@ export class Pf2eCharacterSheet extends LoomHandlebarsMixin(LoomActorSheet) {
         name = value;
       } else {
         const path = key.slice(3);
+        const pool = path.startsWith('spellSlots.') ? 'spellSlots' : (path.startsWith('focus.') ? 'focus' : '');
+        // Os espaços da classe só existem calculados até a primeira gravação
+        if (pool && !changedSystemData[pool]) {
+          const synced = syncSpellPools(JSON.parse(JSON.stringify(this.document.systemData || {})), itemsArray(this.document.items));
+          changedSystemData[pool] = synced[pool] || {};
+        }
         setPathValue(changedSystemData, path, value);
         if (this.document.systemData) {
           setPathValue(this.document.systemData, path, value);
@@ -505,7 +520,7 @@ export class Pf2eCharacterSheet extends LoomHandlebarsMixin(LoomActorSheet) {
   }
 
   _weaponRow(preparedDoc, item) {
-    const idata = item.system || item.data || {};
+    const idata = itemData(item);
     const strike0 = buildStrike(preparedDoc, item, { attackIndex: 0 });
     const strike1 = buildStrike(preparedDoc, item, { attackIndex: 1 });
     const strike2 = buildStrike(preparedDoc, item, { attackIndex: 2 });
@@ -517,7 +532,8 @@ export class Pf2eCharacterSheet extends LoomHandlebarsMixin(LoomActorSheet) {
       id: item.id,
       name: item.name,
       icon: ITEM_TYPE_ICON[itemType] || 'fa-solid fa-hammer',
-      actions: formatActionGlyph(readActionCost(idata) || '1'),
+      imgUrl: resolveItemIcon(item),
+      actions: actionGlyph(readActionCost(idata) || '1'),
       atk: [fmtMod(strike0.total), fmtMod(strike1.total), fmtMod(strike2.total)],
       mapLabels: [`◆ ${fmtMod(strike0.total)}`, `◆ ${fmtMod(strike1.total)}`, `◆ ${fmtMod(strike2.total)}`],
       damage: String(idata.damage || ''),
@@ -623,7 +639,15 @@ export class Pf2eCharacterSheet extends LoomHandlebarsMixin(LoomActorSheet) {
       weapons.unshift(this._weaponRow(row, unarmedSynthetic));
     }
 
-    const actionItems = items.filter((i) => i.type === 'action').map((i) => {
+    const actionItems = items.filter((i) => {
+      if (i.type === 'action') return true;
+      if (i.type === 'feat') {
+        const isys = i.system || i.data || {};
+        const cost = readActionCost(isys);
+        return Boolean(cost && cost !== 'passive');
+      }
+      return false;
+    }).map((i) => {
       const isys = i.system || i.data || {};
       const checkType = isys.checkType || 'none';
       const skill = isys.skill || 'athletics';
@@ -638,7 +662,8 @@ export class Pf2eCharacterSheet extends LoomHandlebarsMixin(LoomActorSheet) {
       return {
         id: i.id,
         name: i.name,
-        actions: formatActionGlyph(readActionCost(isys) || '1'),
+        imgUrl: resolveItemIcon(i),
+        actions: actionGlyph(readActionCost(isys) || '1'),
         traits: Array.isArray(isys.traits) ? isys.traits : (isys.traits?.value || []),
         desc: readDescription(isys.description),
         actionCategory: isys.actionCategory || 'encounter',
@@ -660,10 +685,6 @@ export class Pf2eCharacterSheet extends LoomHandlebarsMixin(LoomActorSheet) {
       const c = String(i.actions || '').trim();
       return c === '◆' || c === '1';
     });
-    const activities = actionItems.filter((i) => {
-      const c = String(i.actions || '').trim();
-      return c === '◆◆' || c === '◆◆◆' || c === '2' || c === '3';
-    });
     const reactions = actionItems.filter((i) => {
       const c = String(i.actions || '').toLowerCase().trim();
       return c === '↺' || c === 'r' || c === 'reaction';
@@ -672,6 +693,8 @@ export class Pf2eCharacterSheet extends LoomHandlebarsMixin(LoomActorSheet) {
       const c = String(i.actions || '').toLowerCase().trim();
       return c === '◇' || c === 'f' || c === 'free';
     });
+    // Tudo que não é 1 ação, reação ou livre, incluindo custos como "1 to 3" e "10 minutes"
+    const activities = actionItems.filter((i) => ![singleActions, reactions, freeActions].some((list) => list.includes(i)));
 
     const standardTacticalActions = [
       { id: 'stride', name: localize('pf2e.actions.stride', 'Stride'), glyph: '◆', actions: '◆', type: 'movement', desc: localize('pf2e.actions.strideDesc', 'Move up to your Speed.') },
@@ -701,6 +724,7 @@ export class Pf2eCharacterSheet extends LoomHandlebarsMixin(LoomActorSheet) {
       { id: 'hustle', name: localize('pf2e.exploration.hustle', 'Hustle (Double Speed)'), glyph: '◆◆', desc: localize('pf2e.exploration.hustle', 'Hustle'), hasRoll: false },
     ].map((act) => ({
       ...act,
+      imgUrl: standardActionIcon(act.id),
       isActive: normActiveExp === act.id.replace(/_/g, '-'),
     }));
     const downtimeActivities = [
@@ -709,7 +733,8 @@ export class Pf2eCharacterSheet extends LoomHandlebarsMixin(LoomActorSheet) {
       { id: 'treat-disease', name: localize('pf2e.downtime.treatDisease', 'Tratar Doença'), glyph: '◆', desc: localize('pf2e.downtime.treatDiseaseDesc', 'Trata um paciente infectado por doença usando Medicina (CD da Doença).') },
       { id: 'retrain', name: localize('pf2e.downtime.retrain', 'Retreinar'), glyph: '◆', desc: localize('pf2e.downtime.retrainDesc', 'Dedica tempo de inatividade para trocar um talento, perícia ou magia.') },
       { id: 'subsist', name: localize('pf2e.downtime.subsist', 'Subsistir'), glyph: '◆', desc: localize('pf2e.downtime.subsistDesc', 'Providencia abrigo e comida básica usando Sobrevivência ou Sociedade.') },
-    ];
+    ].map((act) => ({ ...act, imgUrl: standardActionIcon(act.id) }));
+    this._standardActions = [...explorationActivities, ...downtimeActivities];
     const activeExploration = normActiveExp;
     const explorationOptions = [
       { value: 'none', label: localize('pf2e.exploration.none', '— None —'), selected: normActiveExp === 'none' },
@@ -748,26 +773,38 @@ export class Pf2eCharacterSheet extends LoomHandlebarsMixin(LoomActorSheet) {
       if (i.type !== 'spell') return false;
       const ssys = i.system || i.data || {};
       const traits = Array.isArray(ssys.traits) ? ssys.traits : (ssys.traits?.value || []);
-      return !traits.includes('cantrip') && num(ssys.rank ?? ssys.level) > 0;
+      return !traits.includes('cantrip') && !traits.includes('focus') && num(ssys.rank ?? ssys.level) > 0;
     });
 
     const spellsByRank = [];
     for (let r = 0; r <= 10; r++) {
-      const list = items.filter((i) => i.type === 'spell' && num((i.system || i.data || {}).rank ?? (i.system || i.data || {}).level) === r)
+      const list = items.filter((i) => {
+        if (i.type !== 'spell') return false;
+        const ssys = i.system || i.data || {};
+        const traits = Array.isArray(ssys.traits) ? ssys.traits : (ssys.traits?.value || []);
+        const effRank = traits.includes('cantrip') ? 0 : num(ssys.rank ?? ssys.level);
+        return effRank === r;
+      })
         .map((i) => {
           const ssys = i.system || i.data || {};
-          const heightened = heightenSpell(ssys, r);
-          const dmgList = [];
-          if (heightened.damage) {
-            for (const d of Object.values(heightened.damage)) {
-              if (d?.formula) dmgList.push(d.type ? `${d.formula} ${d.type}` : d.formula);
-            }
-          }
+          const traits = Array.isArray(ssys.traits) ? ssys.traits : (ssys.traits?.value || []);
+          const isFocus = traits.includes('focus');
+          // Truques e magias de foco sobem sozinhos para metade do nível
+          const castRank = r === 0 || isFocus ? Math.max(spellRank(ssys), Math.ceil(level / 2)) : r;
+          const heightened = heightenSpell(ssys, castRank);
+          const dmgList = spellDamageParts(heightened).map((d) => (d.type ? `${d.formula} ${localize(`pf2e.damageTypes.${d.type}`, d.type)}` : d.formula));
+          // Espontâneo escolhe em que grau gastar o espaço
+          const castRanks = sd.spellcasting?.type !== 'spontaneous' || r === 0 || isFocus ? []
+            : Object.keys(sd.spellSlots || {}).map(Number).filter((n) => n >= r && num(sd.spellSlots[n]?.max) > 0);
           const damageFormula = dmgList.join(' + ');
           return {
             id: i.id,
             name: i.name,
-            actions: formatActionGlyph(readActionCost(ssys) || '2'),
+            imgUrl: resolveItemIcon(i),
+            actions: actionGlyph(readActionCost(ssys) || '2'),
+            castRank,
+            castRanks: castRanks.length > 1 ? castRanks : null,
+            isAttack: traits.includes('attack'),
             hasDamage: dmgList.length > 0,
             damageFormula,
             hasSave: !!ssys.defense?.save,
@@ -790,6 +827,7 @@ export class Pf2eCharacterSheet extends LoomHandlebarsMixin(LoomActorSheet) {
             slotNumber: idx + 1,
             spellId: s.spellId || '',
             spellName: spell?.name || s.spellName || '',
+            imgUrl: spell ? resolveItemIcon(spell) : '',
             expended: !!s.expended,
             hasSpell: !!(s.spellId && (spell || s.spellName)),
             availableSpells: availableForRank.map((sp) => ({ ...sp, isSelected: sp.id === s.spellId })),
@@ -813,26 +851,30 @@ export class Pf2eCharacterSheet extends LoomHandlebarsMixin(LoomActorSheet) {
     // Authentic PF2e feat categories
     const allFeatItems = items.filter((i) => i.type === 'feat');
     const featCategories = [
-      { key: 'ancestry', label: 'Talentos de Ancestralidade', items: allFeatItems.filter((i) => (i.system?.category || i.data?.category) === 'ancestry' || !i.system?.category) },
+      { key: 'ancestry', label: 'Talentos de Ancestralidade', items: allFeatItems.filter((i) => { const cat = i.system?.category || i.data?.category; return cat === 'ancestry' || !cat; }) },
       { key: 'class', label: 'Talentos de Classe', items: allFeatItems.filter((i) => (i.system?.category || i.data?.category) === 'class') },
       { key: 'general', label: 'Talentos Gerais', items: allFeatItems.filter((i) => (i.system?.category || i.data?.category) === 'general') },
       { key: 'skill', label: 'Talentos de Perícia', items: allFeatItems.filter((i) => (i.system?.category || i.data?.category) === 'skill') },
-      { key: 'features', label: 'Recursos & Características de Classe', items: items.filter((i) => i.type === 'class' || i.type === 'background') },
+      { key: 'features', label: 'Recursos & Características de Classe', items: items.filter((i) => i.type === 'class' || i.type === 'background' || (i.type === 'feat' && (i.system?.category || i.data?.category) === 'classfeature')) },
     ].map((g) => ({
       ...g,
       items: g.items.map((i) => {
         const isys = i.system || i.data || {};
         const traits = Array.isArray(isys.traits) ? isys.traits : (isys.traits?.value || []);
+        const rawCost = readActionCost(isys);
+        const actionType = String(isys.actionType?.value ?? isys.actionType ?? '').toLowerCase();
+        const isActive = Boolean(rawCost && actionType !== 'passive');
         return {
           id: i.id,
           name: i.name,
-          actions: formatActionGlyph(readActionCost(isys) || ''),
+          actions: isActive ? actionGlyph(rawCost) : '',
+          linksSheet: linksSheet(i),
           traits,
           level: isys.level !== undefined ? num(isys.level) : null,
           category: isys.category || g.key,
           desc: readDescription(isys.description),
-          hasImg: Boolean(i.imgUrl),
-          imgUrl: i.imgUrl,
+          hasImg: Boolean(resolveItemIcon(i)),
+          imgUrl: resolveItemIcon(i),
         };
       }),
     }));
@@ -870,8 +912,8 @@ export class Pf2eCharacterSheet extends LoomHandlebarsMixin(LoomActorSheet) {
         return {
           id: i.id,
           name: i.name,
-          imgUrl: i.imgUrl || (t === 'weapon' ? 'fa-solid fa-sword' : (t === 'armor' ? 'fa-solid fa-shield-halved' : (t === 'shield' ? 'fa-solid fa-shield' : (t === 'consumable' ? 'fa-solid fa-flask' : 'fa-solid fa-sack-dollar')))),
-          hasImg: Boolean(i.imgUrl),
+          imgUrl: resolveItemIcon(i) || (t === 'weapon' ? 'fa-solid fa-sword' : (t === 'armor' ? 'fa-solid fa-shield-halved' : (t === 'shield' ? 'fa-solid fa-shield' : (t === 'consumable' ? 'fa-solid fa-flask' : 'fa-solid fa-sack-dollar')))),
+          hasImg: Boolean(resolveItemIcon(i)),
           quantity: num(isys.quantity ?? 1),
           bulk: isys.bulk !== undefined && isys.bulk !== '' ? String(isys.bulk) : '—',
           price: isys.price ? String(isys.price) : '',
@@ -1214,10 +1256,12 @@ export class Pf2eCharacterSheet extends LoomHandlebarsMixin(LoomActorSheet) {
    */
   async _updateSystemData(mutate) {
     await this._reloadDocument();
-    const current = JSON.parse(JSON.stringify(this.document?.systemData || {}));
+    const before = JSON.parse(JSON.stringify(this.document?.systemData?.conditions || {}));
+    const current = syncSpellPools(JSON.parse(JSON.stringify(this.document?.systemData || {})), itemsArray(this.document?.items));
     const next = mutate(current);
     if (next === false) return false;
-    await api.put(`${this.apiRoute}/${this.document.id}`, { systemData: next || current });
+    const body = next || current;
+    await api.put(`${this.apiRoute}/${this.document.id}`, { systemData: { ...body, conditions: withRemovedConditions(before, body.conditions) } });
     await this._reloadDocument();
     return true;
   }
@@ -1239,7 +1283,7 @@ export class Pf2eCharacterSheet extends LoomHandlebarsMixin(LoomActorSheet) {
       // 403 for non-GM player is expected and must not disrupt sheet updates
     }
 
-    await api.put(`${this.apiRoute}/${this.document.id}`, { systemData: { conditions } });
+    await api.put(`${this.apiRoute}/${this.document.id}`, { systemData: { conditions: withRemovedConditions(sd.conditions, conditions) } });
     await this._reloadDocument();
   }
 
@@ -1269,12 +1313,10 @@ export class Pf2eCharacterSheet extends LoomHandlebarsMixin(LoomActorSheet) {
       background: localize('pf2e.itemTypes.background', 'Background'),
       class: localize('pf2e.itemTypes.class', 'Class'),
     };
-    const created = await api.post('/items', {
-      worldId: window.Loom?.world?.id || this.document.worldId,
+    const created = await api.post(`/actors/${this.document.id}/items`, {
       name: defaultNames[type] || localize('pf2e.itemTypes.equipment', 'Item'),
       type,
       data,
-      actorId: this.document.id,
     });
     await this._reloadDocument();
     if (created?.id) {
@@ -1313,7 +1355,7 @@ export class Pf2eCharacterSheet extends LoomHandlebarsMixin(LoomActorSheet) {
       void this._createItem(type, extra);
       return;
     }
-    if (action === 'action-chat' || action === 'item-chat') {
+    if (action === 'action-use' || action === 'action-chat' || action === 'item-chat') {
       const itemId = id || target?.dataset?.id || target?.closest?.('[data-id]')?.dataset?.id;
       const item = itemId === '__unarmed__' ? {
         id: '__unarmed__',
@@ -1329,39 +1371,24 @@ export class Pf2eCharacterSheet extends LoomHandlebarsMixin(LoomActorSheet) {
         },
       } : (itemId ? this._findItem(itemId) : null);
       if (!item) return;
-      const sys = item.system || item.data || {};
-      const desc = readDescription(sys.description);
-      const glyph = formatActionGlyph(readActionCost(sys) || '1');
-      const traits = Array.isArray(sys.traits) ? sys.traits : (sys.traits ? [sys.traits] : []);
-      const iType = getItemType(item);
-      const typeLabel = iType === 'spell'
-        ? localize('pf2e.itemTypes.spell', 'Spell')
-        : (iType === 'feat'
-          ? localize('pf2e.itemTypes.feat', 'Feat')
-          : (iType === 'weapon' ? localize('pf2e.rolls.strike', 'Strike') : localize('pf2e.itemTypes.action', 'Action')));
-      void sendChatCard(this.document, {
-        name: item.name,
-        glyph,
-        traits,
-        desc,
-        type: typeLabel,
-      });
+      await useItemAction(this.document, item, { apply: action === 'action-use' });
+      if (action === 'action-use') await this._reloadDocument();
 
-      if (Array.isArray(sys.effects) && sys.effects.length > 0) {
+      const { effects } = item.system || item.data || {};
+      if (Array.isArray(effects) && effects.length > 0) {
         const { applySpellOrItemEffects } = await import('./effects.mjs');
         void applySpellOrItemEffects(this.document, item);
       }
       return;
     }
+    if (action === 'linked-sheet') {
+      const item = this._findItem(id || target?.dataset?.id);
+      if (item && await openLinkedSheet(this.document, item)) await this._reloadDocument();
+      return;
+    }
     if (action === 'standard-action-chat') {
       const actionKey = target?.dataset?.actionKey || target?.closest?.('[data-action-key]')?.dataset?.actionKey || id;
-      const doc = this._prepared();
-      const allActs = [
-        ...(doc?.standardActions || []),
-        ...(doc?.explorationActivities || []),
-        ...(doc?.downtimeActivities || []),
-      ];
-      const found = allActs.find((a) => a.id === actionKey);
+      const found = (this._standardActions || []).find((a) => a.id === actionKey);
       if (found) {
         void sendChatCard(this.document, {
           name: found.name || found.id,
@@ -1378,11 +1405,12 @@ export class Pf2eCharacterSheet extends LoomHandlebarsMixin(LoomActorSheet) {
       const item = this._findItem(itemId);
       if (!item) return;
       const isys = item.system || item.data || {};
+      void spendActions(this.document, readActionCost(isys) || '1');
       const checkType = isys.checkType || 'none';
       const skillKey = isys.skill || 'athletics';
       const formula = isys.formula;
       const dc = isys.dc ? num(isys.dc) : null;
-      const glyph = formatActionGlyph(readActionCost(isys) || '1');
+      const glyph = actionGlyph(readActionCost(isys) || '1');
       const traits = Array.isArray(isys.traits) ? isys.traits : (isys.traits?.value || []);
 
       if (checkType === 'skill' && skillKey) {
@@ -1451,21 +1479,12 @@ export class Pf2eCharacterSheet extends LoomHandlebarsMixin(LoomActorSheet) {
       const item = this._findItem(itemId);
       if (!item) return;
       const isys = item.system || item.data || {};
-      const formula = isys.damage || '1d6';
-      const dmgType = isys.damageType || 'bludgeoning';
-      const dmgLabel = localize(`pf2e.damageTypes.${dmgType}`, dmgType);
-      const rollObj = await window.Loom?.roll?.({
-        formula,
-        meta: { system: 'pf2e', label: `${item.name} (${dmgLabel})`, damageType: dmgType },
+      window.Loom?.dispatchRoll?.({
+        formula: isys.damage || '1d6',
+        actorId: this.document.id,
+        mode: 'public',
+        meta: { system: 'pf2e', rollType: 'damage', label: item.name, damageType: isys.damageType || 'bludgeoning' },
       });
-      if (rollObj) {
-        void sendChatCard(this.document, {
-          name: `${item.name} — ${localize('pf2e.combatTools.damage', 'Damage')}`,
-          glyph: '💥',
-          type: localize('pf2e.combatTools.damage', 'Damage'),
-          desc: `💥 **${rollObj.total}** ${dmgLabel} (${formula})`,
-        });
-      }
       return;
     }
     if (action === 'set-exploration') {
@@ -1666,18 +1685,15 @@ export class Pf2eCharacterSheet extends LoomHandlebarsMixin(LoomActorSheet) {
     }
     if (action === 'action-pip') {
       const idx = num(target?.dataset?.idx);
-      this._turnState.spent[idx] = !this._turnState.spent[idx];
-      this._applyActiveTab();
+      await this._saveTurn({ spent: idx < this._turnState.spent ? idx : idx + 1 });
       return;
     }
     if (action === 'reaction-pip') {
-      this._turnState.reactionSpent = !this._turnState.reactionSpent;
-      this._applyActiveTab();
+      await this._saveTurn({ reactionSpent: !this._turnState.reactionSpent });
       return;
     }
     if (action === 'new-turn') {
-      this._turnState = { spent: [false, false, false], reactionSpent: false };
-      this._applyActiveTab();
+      await this._saveTurn({ spent: 0, reactionSpent: false });
       return;
     }
     if (action === 'rank-seal') {
@@ -1740,7 +1756,7 @@ export class Pf2eCharacterSheet extends LoomHandlebarsMixin(LoomActorSheet) {
           finesse: true,
         },
       } : (id ? this._findItem(id) : null);
-      void rollAttack(this.document, item, num(target?.dataset?.index));
+      void rollAttack(this.document, item, num(target?.dataset?.index)).then((rolled) => rolled && this._reloadDocument());
       return;
     }
     if (action === 'roll-damage' || action === 'roll-damage-crit') {
@@ -1803,28 +1819,46 @@ export class Pf2eCharacterSheet extends LoomHandlebarsMixin(LoomActorSheet) {
       return;
     }
     if (action === 'rest-recovery') {
-      const sd = this.document?.systemData || {};
-      const conditions = { ...(sd.conditions || {}) };
-      const hadDying = Boolean(conditions.dying);
-      delete conditions.dying;
-      if (conditions.wounded) {
-        const w = num(conditions.wounded) - 1;
-        if (w <= 0) delete conditions.wounded;
-        else conditions.wounded = w;
-      }
-      if (hadDying) {
+      if (this._resting || !this.document?.id) return;
+      this._resting = true;
+      const notify = (message, type) => window.Loom?.showToast?.(message, type);
+      try {
+        await this._flushPendingFields();
+        await this._reloadDocument();
+        const actor = this.document;
+        const armor = resolveArmorStats(getWornArmor(actor.items));
+        const { systemData, healed, blocked } = restRecovery(this._prepared()?.systemData || {}, {
+          sleepingInArmor: armor.category !== 'unarmored',
+          worldTime: window.Loom?.time?.now,
+        });
+        if (blocked) {
+          const message = blocked === 'tooSoon'
+            ? localize('pf2e.sheets.restTooSoon', 'A character can benefit from rest once per 24 hours of game time.')
+            : localize('pf2e.sheets.restDying', 'A dying or dead character cannot rest.');
+          notify(message, 'info');
+          return;
+        }
+
+        await api.put(`${this.apiRoute}/${actor.id}`, { systemData });
+        const desc = localize('pf2e.sheets.restResult', 'Rest completed. HP recovered: {healed}.', { healed });
+        notify(desc, 'success');
+        await sendChatCard(actor, {
+          name: localize('pf2e.sheets.restTitle', 'Full Rest'),
+          glyph: '☾',
+          type: localize('pf2e.sheets.restTitle', 'Full Rest'),
+          desc,
+        }).catch((err) => console.warn('[pf2e] Could not post the rest to chat:', err));
         try {
-          await toggleNativeCondition({
-            targetActorId: this.document.id,
-            conditionId: 'dead',
-            on: false,
-          });
-        } catch {}
+          await this._reloadDocument();
+        } catch (err) {
+          console.warn('[pf2e] Could not refresh the sheet after resting:', err);
+        }
+      } catch (err) {
+        console.warn('[pf2e] Could not save the rest:', err);
+        notify(localize('pf2e.sheets.restError', 'Could not save the rest. Check your connection and permission to edit this character.'), 'error');
+      } finally {
+        this._resting = false;
       }
-      const maxHp = num(sd.hp?.max) || 10;
-      const hp = { ...(sd.hp || {}), value: maxHp, temp: 0 };
-      void api.put(`${this.apiRoute}/${this.document.id}`, { systemData: { hp, conditions } })
-        .then(() => this._reloadDocument());
       return;
     }
     if (action === 'item-open') {
@@ -1875,7 +1909,7 @@ export class Pf2eCharacterSheet extends LoomHandlebarsMixin(LoomActorSheet) {
         }
       }
       return;
-    }
+    }
     if (action === 'item-consume') {
       if (!id) return;
       const item = itemsArray(this.document?.items).find((i) => i.id === id);
@@ -2149,12 +2183,24 @@ export class Pf2eCharacterSheet extends LoomHandlebarsMixin(LoomActorSheet) {
       return;
     }
     if (action === 'daily-prep') {
-      await this._updateSystemData((sd) => dailyPreparation(sd).systemData);
+      const completed = await this._updateSystemData((sd) => {
+        if (Number.isFinite(window.Loom?.time?.now)) {
+          if (!Number.isFinite(sd.restedAt) || sd.preparedForRest === sd.restedAt) return false;
+          const { systemData } = dailyPreparation(sd);
+          systemData.preparedForRest = sd.restedAt;
+          return systemData;
+        }
+        return dailyPreparation(sd).systemData;
+      });
+      if (!completed) {
+        window.Loom?.showToast?.(localize('pf2e.spellcasting.dailyPrepNeedsRest'), 'info');
+        return;
+      }
       void sendChatCard(this.document, {
         name: this.document?.name || 'PF2E',
         glyph: '☀',
         type: localize('pf2e.spellcasting.dailyPrep', 'Daily Prep'),
-        desc: localize('pf2e.spellcasting.dailyPrepSuccess', 'Daily preparation completed. HP, spell slots, and focus restored.'),
+        desc: localize('pf2e.spellcasting.dailyPrepSuccess', 'Daily preparation completed. Spell slots and Focus Points restored.'),
       });
       return;
     }
@@ -2220,122 +2266,22 @@ export class Pf2eCharacterSheet extends LoomHandlebarsMixin(LoomActorSheet) {
       const index = num(target?.dataset?.index);
       const slot = this.document?.systemData?.preparedSlots?.[rank]?.[index];
       if (!slot?.spellId) return;
-      if (slot.expended) {
-        window.Loom?.showToast?.(localize('pf2e.spellcasting.slotAlreadyExpended', 'Este espaço de magia já foi gasto hoje!'), 'warning');
-        return;
-      }
-      await this._updateSystemData((sd) => {
-        if (sd.preparedSlots?.[rank]?.[index]) {
-          sd.preparedSlots[rank][index].expended = true;
-        }
-        return sd;
-      });
-      await this.onAction('cast-spell', slot.spellId, { dataset: { id: slot.spellId, rank } });
+      await castSpell(this.document.id, slot.spellId, { slot: { rank, index } });
+      await this._reloadDocument();
       return;
     }
     if (action === 'cast-spell') {
       const itemId = id || target?.dataset?.id;
-      const item = this._findItem(itemId);
-      if (!item) return;
-      const sdata = item.system || item.data || {};
-      const itemRank = num(sdata.rank) || 1;
-      const castRank = num(target?.dataset?.rank) || itemRank;
-      const traits = Array.isArray(sdata.traits) ? sdata.traits : (sdata.traits?.value || []);
-      const isCantrip = traits.includes('cantrip') || castRank === 0;
-      const isFocus = traits.includes('focus');
-      const validation = validateSpellCast(this.document?.systemData, item, { rank: castRank, isFocus, isCantrip });
-      if (!validation.canCast) {
-        const msg = validation.reason === 'insufficient-focus'
-          ? localize('pf2e.spellcasting.insufficientFocus', 'Cannot cast {name}: Not enough Focus Points.', { name: item.name })
-          : localize('pf2e.spellcasting.slotDepleted', 'Cannot cast {name}: No Rank {rank} spell slots remaining.', { name: item.name, rank: castRank });
-        window.Loom?.showToast?.(msg, 'warning');
-        void sendChatCard(this.document, {
-          name: item.name,
-          glyph: '✦',
-          type: localize('pf2e.itemTypes.spell', 'Spell'),
-          desc: msg,
-        });
-        return;
-      }
-      let remainingResource = 0;
-      await this._updateSystemData((sd) => {
-        const out = consumeSpellResource(sd, item, { rank: castRank, isFocus, isCantrip });
-        if (out.resourceType === 'focus') remainingResource = num(out.systemData?.focus?.value);
-        if (out.resourceType === 'slot') remainingResource = num(out.systemData?.spellSlots?.[castRank]?.value);
-        return out.systemData;
-      });
-      let resourceNote = '';
-      if (isCantrip) {
-        resourceNote = localize('pf2e.spellcasting.cantripCast', 'Cast Cantrip {name}.', { name: item.name });
-      } else if (isFocus) {
-        resourceNote = localize('pf2e.spellcasting.focusCast', 'Cast Focus Spell {name} (1 Focus Point spent, {remaining} remaining).', { name: item.name, remaining: remainingResource });
-      } else {
-        resourceNote = localize('pf2e.spellcasting.slotCast', 'Cast {name} using Rank {rank} slot ({remaining} slots remaining).', { name: item.name, rank: castRank, remaining: remainingResource });
-      }
-      const heightened = heightenSpell(sdata, castRank);
-      const sd = this.document?.systemData || {};
-      const spellDC = num(sd.spellcasting?.dc) || (10 + num(sd.spellcasting?.attack)) || 10;
-      const hasDamage = !!(heightened.damage && Object.keys(heightened.damage).length > 0);
-      const hasSave = !!heightened.defense?.save;
-      const saveStat = String(heightened.defense?.save?.statistic || 'fortitude').toLowerCase();
-      const isBasic = !!heightened.defense?.save?.basic;
-      const saveStatLabel = localize(`pf2e.defenses.${saveStat}`, saveStat.toUpperCase());
-
-      const dmgList = [];
-      if (hasDamage) {
-        for (const d of Object.values(heightened.damage)) {
-          if (d?.formula) dmgList.push(d.type ? `${d.formula} ${d.type}` : d.formula);
-        }
-      }
-      const dmgSummary = dmgList.join(' + ');
-
-      let spellDetails = '';
-      if (hasSave) {
-        const basicText = isBasic ? ` (${localize('pf2e.checks.basic', 'Basic')})` : '';
-        spellDetails += `\n\n🛡 **${localize('pf2e.spellcasting.dc', 'Spell DC')}:** ${spellDC} vs ${saveStatLabel}${basicText}\n` +
-          `• **${localize('pf2e.degrees.critSuccess', 'Critical Success')}:** ${localize('pf2e.spellcasting.degreeCritSuccess', 'No damage')}\n` +
-          `• **${localize('pf2e.degrees.success', 'Success')}:** ${localize('pf2e.spellcasting.degreeSuccess', 'Half damage')}\n` +
-          `• **${localize('pf2e.degrees.failure', 'Failure')}:** ${localize('pf2e.spellcasting.degreeFailure', 'Full damage')}\n` +
-          `• **${localize('pf2e.degrees.critFailure', 'Critical Failure')}:** ${localize('pf2e.spellcasting.degreeCritFailure', 'Double damage')}`;
-      }
-      if (hasDamage) {
-        spellDetails += `\n\n💥 **${localize('pf2e.combatTools.damage', 'Damage')}:** ${dmgSummary}`;
-      }
-
-      void sendChatCard(this.document, {
-        name: item.name,
-        glyph: formatActionGlyph(readActionCost(sdata) || '2'),
-        traits,
-        type: `${localize('pf2e.itemTypes.spell', 'Spell')} (${localize('pf2e.sheets.rank', 'Rank')} ${castRank})`,
-        desc: `${resourceNote}${spellDetails}\n\n${readDescription(sdata.description)}`,
-        extraHtml: hasSave ? renderSpellSaveBar({
-          actorId: this.document.id,
-          itemId: item.id,
-          castRank,
-          dc: spellDC,
-          stat: saveStat,
-          basic: isBasic,
-          hasDamage,
-          targets: currentTargetIds().join(','),
-          castKey: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
-        }) : '',
-      });
-
-      if (Array.isArray(sdata.effects) && sdata.effects.length > 0) {
-        const { applySpellOrItemEffects } = await import('./effects.mjs');
-        void applySpellOrItemEffects(this.document, item);
-      }
-      const rawRange = sdata.range?.value ?? sdata.range;
-      const rangeVal = typeof rawRange === 'number' ? rawRange : typeof rawRange === 'string' ? Number(rawRange.match(/[\d.]+/)?.[0]) : NaN;
-      const castRange = Number.isFinite(rangeVal) && rangeVal > 0 ? rangeVal : undefined;
-      window.Loom?.itemUsed?.(this.document.id, item.id, castRange ? { range: castRange } : undefined);
+      const castRank = num(target?.closest?.('[data-id]')?.parentElement?.querySelector?.(`.pf2e-cast-rank[data-id="${CSS.escape(String(itemId))}"]`)?.value);
+      await castSpell(this.document.id, itemId, { castRank });
+      await this._reloadDocument();
       return;
     }
     if (action === 'roll-spell-damage') {
       const itemId = id || target?.dataset?.id;
       const item = this._findItem(itemId);
       if (!item) return;
-      const castRank = num(target?.dataset?.rank) || num(item.system?.rank) || 1;
+      const castRank = num(target?.dataset?.rank) || spellRank(item.system || item.data);
       void rollSpellDamage(this.document, item, { castRank, critical: target?.dataset?.crit === 'true' });
       return;
     }

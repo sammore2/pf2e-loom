@@ -91,6 +91,7 @@
     {{#each weapons}}
     <div class="tat-strike" data-id="{{id}}">
       <div class="tat-strike-head">
+        <span class="pf2e-icon-cost"><img src="{{imgUrl}}" alt="" onerror="this.style.display='none'" /><span class="pf2e-cost-mark">◆</span></span>
         <button type="button" class="tat-strike-name" data-action="item-open" data-id="{{id}}">{{name}}</button>
         {{#if agile}}<span class="tat-tag">{{localize "pf2e.sheets.agile"}}</span>{{/if}}
         <button type="button" class="tat-icon" data-action="item-delete" data-id="{{id}}" title="×"><i class="fa-solid fa-trash"></i></button>
@@ -110,8 +111,9 @@
     {{/each}}
     {{#each actionItems}}
     <div class="tat-actionrow" data-id="{{id}}">
-      <span class="tat-cost">{{actions}}</span>
+      <button type="button" class="pf2e-icon-cost" data-action="action-use" data-id="{{id}}" title="{{localize "pf2e.actions.use"}}"><img src="{{imgUrl}}" alt="" onerror="this.style.display='none'" />{{#if actions}}<span class="pf2e-cost-mark">{{actions}}</span>{{/if}}</button>
       <button type="button" class="tat-link" data-action="action-chat" data-id="{{id}}" title="{{localize "pf2e.sheets.sendToChat"}}">{{name}}</button>
+      <button type="button" class="tat-btn-xs pf2e-action-roll-btn" data-action="action-use" data-id="{{id}}" title="{{localize "pf2e.actions.use"}}"><i class="fa-solid fa-bolt"></i> {{localize "pf2e.actions.use"}}</button>
       <button type="button" class="tat-icon" data-action="item-open" data-id="{{id}}" title="{{localize "pf2e.sheets.edit"}}"><i class="fa-solid fa-pen-to-square"></i></button>
       <button type="button" class="tat-icon" data-action="item-delete" data-id="{{id}}" title="×"><i class="fa-solid fa-trash"></i></button>
     </div>

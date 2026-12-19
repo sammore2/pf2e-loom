@@ -6,6 +6,8 @@ import { getSetting } from './settings.mjs';
 import { getConditionModifiers } from './conditions.mjs';
 import { createModifier, resolveModifiers } from './modifiers.mjs';
 import { collectRuleElements } from './rule-elements.mjs';
+import { maxRank } from './progression.mjs';
+import { readValue } from './utils.mjs';
 
 function num(v) {
   const n = Number(v);
@@ -16,8 +18,20 @@ function actorData(actor) {
   return actor?.systemData ?? actor?.data ?? actor ?? {};
 }
 
-function itemData(item) {
-  return item?.system ?? item?.data ?? item ?? {};
+/** Item data with compendium weapons (damage `{dice, die, damageType}`, wrapped traits) flattened to the sheet's shape. */
+export function itemData(item) {
+  const data = item?.system ?? item?.data ?? item ?? {};
+  if (!data.damage || typeof data.damage !== 'object') return data;
+  const traits = Array.isArray(data.traits) ? data.traits : (data.traits?.value ?? []);
+  return {
+    ...data,
+    traits,
+    damage: data.damage.die ? `${num(data.damage.dice) || 1}${data.damage.die}` : '',
+    damageType: data.damage.damageType || data.damageType || '',
+    agile: data.agile || traits.includes('agile'),
+    finesse: data.finesse || traits.includes('finesse'),
+    range: readValue(data.range),
+  };
 }
 
 /**
@@ -152,6 +166,9 @@ export function buildCheck(actor, {
   };
 }
 
+/** Eidolons and companions are stored as npcs, but their Strikes are computed like a character's. */
+const isStatBlock = (actor, sd) => actor?.type === 'npc' && !sd.summonerId && !sd.masterId;
+
 /**
  * Builds a Strike attack structure for a weapon item on an actor.
  */
@@ -163,7 +180,7 @@ export function buildStrike(actor, item, { attackIndex = 0, withoutLevelOverride
 
   const ranged = isWeaponRanged(idata, { thrown, isRanged });
   const attrKey = resolveAttackAttribute(sd, idata, { thrown, isRanged });
-  const isNpcDirect = !!(idata.isDirect || sd.isDirect || actor?.type === 'npc' || item?.type === 'melee');
+  const isNpcDirect = !!(idata.isDirect || sd.isDirect || isStatBlock(actor, sd) || item?.type === 'melee');
   const directBonus = idata.bonus?.value ?? idata.bonus ?? (isNpcDirect ? idata.attackBonus : undefined);
   const isDirect = isNpcDirect && directBonus !== undefined && directBonus !== null;
 
@@ -172,7 +189,7 @@ export function buildStrike(actor, item, { attackIndex = 0, withoutLevelOverride
     base = num(directBonus);
   } else {
     const attrMod = num(sd.abilities?.[attrKey]?.value);
-    const prof = proficiencyBonus(idata.rank || 'U', level, withoutLevel);
+    const prof = proficiencyBonus(maxRank(idata.rank, sd.derived?.attackRanks?.[idata.category]), level, withoutLevel);
     const itemBonus = num(idata.attackBonus);
     base = attrMod + prof + itemBonus;
   }
@@ -217,8 +234,8 @@ export function buildDamage(actor, item, { critical = false, thrown = false, isR
 
   // Melee and thrown attacks add Str modifier to damage; normal ranged does not
   // For NPCs with direct formulas (e.g. 2d8+5), do not double add Str
-  const isNpcDirect = actor?.type === 'npc' || item?.type === 'melee' || !!idata.isDirect;
-  const strMod = isNpcDirect ? 0 : num(sd.abilities?.str?.value);
+  const isNpcDirect = isStatBlock(actor, sd) || item?.type === 'melee' || !!idata.isDirect;
+  const strMod = isNpcDirect ? 0 : num(sd.abilities?.str?.value) + num(sd.derived?.specialization);
   const addStr = !isNpcDirect && (!ranged || (thrown && isThrown));
   const baseFormula = weaponDamageFormula(dmgFormula, strMod, !addStr);
 

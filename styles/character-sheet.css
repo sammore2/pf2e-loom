@@ -1,0 +1,1148 @@
+/* ══════════════════════════════════════════════════════════════════════
+   PF2E REMASTER — CHARACTER SHEET (GROUND-UP LAYOUT)
+   Scoped cleanly to .pf2e-remaster-sheet so other actor/item sheets stay intact.
+   ══════════════════════════════════════════════════════════════════════ */
+
+/* 1. WINDOW BODY RESET (EDGE-TO-EDGE) */
+.loom-window > .loom-window-body:has(.pf2e-remaster-sheet),
+.loom-window.pf2e-ui > .loom-window-body:has(.pf2e-remaster-sheet),
+.loom-window-body:has(.pf2e-remaster-sheet) {
+  padding: 0 !important;
+  margin: 0 !important;
+  background: #f4ecdf !important;
+  overflow: hidden !important;
+}
+
+/* 2. ROOT GRID */
+.pf2e-remaster-sheet {
+  font-family: 'Segoe UI', system-ui, -apple-system, sans-serif !important;
+  display: grid !important;
+  grid-template-columns: 238px minmax(0, 1fr) !important;
+  grid-template-rows: auto auto minmax(0, 1fr) !important;
+  gap: 0 !important;
+  align-items: stretch !important;
+  width: 100% !important;
+  height: 100% !important;
+  max-height: 100% !important;
+  min-height: 0 !important;
+  background: #f4ecdf !important;
+  overflow: hidden !important;
+}
+
+.pf2e-ui .pf2e-remaster-sheet .tat-label,
+.pf2e-ui .pf2e-remaster-sheet h3.tat-label,
+.pf2e-ui .pf2e-remaster-sheet .tat-attr-abbr,
+.pf2e-ui .pf2e-remaster-sheet .tat-btn-xs {
+  font-family: 'Segoe UI', system-ui, -apple-system, sans-serif !important;
+}
+
+/* 3. FULL-WIDTH HERO BANNER (9-SLICE GOLD FILIGREE FRAME) */
+.pf2e-ui .pf2e-remaster-sheet .pf2e-hero-banner {
+  grid-column: 1 / -1 !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 14px !important;
+  padding: 2px 6px !important;
+  margin: 0 !important;
+  border: 10px solid transparent !important;
+  border-image-source: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='48' viewBox='0 0 48 48'%3E%3Crect x='2' y='2' width='44' height='44' fill='none' stroke='%23d4a74e' stroke-opacity='0.55' stroke-width='1.1'/%3E%3Crect x='5' y='5' width='38' height='38' fill='none' stroke='%23ffe196' stroke-opacity='0.28' stroke-width='0.7'/%3E%3Cpath d='M2 10 L10 2 M38 2 L46 10 M2 38 L10 46 M38 46 L46 38' stroke='%23d4a74e' stroke-width='0.9' stroke-opacity='0.45'/%3E%3C/svg%3E") !important;
+  border-image-slice: 12 !important;
+  border-image-width: 10px !important;
+  border-radius: 0 !important;
+  background-color: #4a0e10 !important;
+  background-image: linear-gradient(135deg, #5c1412 0%, #3b090a 60%, #4d1012 100%) !important;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.35) !important;
+}
+
+.pf2e-ui .pf2e-remaster-sheet .pf2e-hero-portrait {
+  position: relative !important;
+  width: 96px !important;
+  height: 96px !important;
+  flex: none !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  border-radius: 6px !important;
+  border: 2px solid #d4a74e !important;
+  border-image: none !important;
+  background: #2b0b0d !important;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.55) !important;
+  overflow: hidden !important;
+  cursor: pointer;
+}
+
+.pf2e-ui .pf2e-remaster-sheet .pf2e-hero-portrait::after {
+  bottom: 2px !important;
+  right: 2px !important;
+}
+
+.pf2e-ui .pf2e-remaster-sheet .pf2e-hero-portrait img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 2px;
+  display: block;
+}
+
+.pf2e-ui .pf2e-remaster-sheet .pf2e-hero-banner .tat-id {
+  flex: 1 1 0 !important;
+  min-width: 0 !important;
+  overflow: hidden !important;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 5px !important;
+}
+
+.pf2e-ui .pf2e-remaster-sheet .pf2e-hero-banner input.tat-name {
+  background: transparent !important;
+  border: none !important;
+  border-bottom: 1px solid transparent !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  color: #f3d48a !important;
+  font-family: 'Georgia', 'Palatino Linotype', 'Book Antiqua', serif !important;
+  font-size: 1.7rem !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.01em !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  height: auto !important;
+  line-height: 1.15 !important;
+  width: 100% !important;
+  max-width: 420px !important;
+}
+
+.pf2e-ui .pf2e-remaster-sheet .pf2e-hero-banner input.tat-name:focus {
+  background: transparent !important;
+  border-bottom-color: #d4a74e !important;
+  outline: none !important;
+}
+
+.pf2e-ui .pf2e-remaster-sheet .pf2e-hero-banner .tat-id-badges-line {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  align-items: center !important;
+  gap: 2px 6px !important;
+}
+
+.pf2e-ui .pf2e-remaster-sheet .pf2e-hero-banner .tat-id-badge {
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  color: #f3e5c8 !important;
+  font-family: 'Segoe UI', Roboto, sans-serif !important;
+  font-size: 0.82rem !important;
+  font-weight: 500 !important;
+  padding: 0 !important;
+  border-radius: 0 !important;
+}
+
+.pf2e-ui .pf2e-remaster-sheet .pf2e-hero-banner .tat-id-badge:hover {
+  color: #ffe8ad !important;
+  text-decoration: underline;
+}
+
+.pf2e-ui .pf2e-remaster-sheet .pf2e-hero-banner .tat-id-badge:not(:last-child)::after {
+  content: '·';
+  margin-left: 6px;
+  color: rgba(212, 167, 78, 0.75);
+}
+
+.pf2e-ui .pf2e-remaster-sheet .pf2e-hero-banner .tat-id-badge-class {
+  color: #ffe8ad !important;
+  font-weight: 700 !important;
+}
+
+.pf2e-ui .pf2e-remaster-sheet .pf2e-hero-banner .tat-hero-header {
+  display: flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+  margin-top: 2px !important;
+}
+
+.pf2e-ui .pf2e-remaster-sheet .pf2e-hero-banner .tat-hero-shield {
+  background: transparent !important;
+  border: none !important;
+  padding: 0 !important;
+  width: 20px !important;
+  height: 22px !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  cursor: pointer;
+}
+
+.pf2e-ui .pf2e-remaster-sheet .pf2e-hero-banner .pf2e-hero-svg {
+  width: 18px;
+  height: 21px;
+  fill: rgba(25, 5, 6, 0.55);
+  stroke: #d4a74e;
+  stroke-width: 1.8;
+  transition: fill 0.15s ease, filter 0.15s ease, transform 0.12s ease;
+}
+
+.pf2e-ui .pf2e-remaster-sheet .pf2e-hero-banner .tat-hero-shield.on .pf2e-hero-svg {
+  fill: #e2b857;
+  stroke: #fff1c2;
+  filter: drop-shadow(0 0 5px rgba(212, 167, 78, 0.75));
+}
+
+/* Hero Banner Right Column (Level Shield -> EXP -> Buttons) */
+.pf2e-ui .pf2e-remaster-sheet .pf2e-hero-banner .tat-head-right {
+  flex: 0 0 auto !important;
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  gap: 3px !important;
+  width: 184px !important;
+  min-width: 0 !important;
+}
+
+.pf2e-ui .pf2e-remaster-sheet .pf2e-hero-banner .pf2e-heraldic-level {
+  position: relative !important;
+  background: transparent !important;
+  border: none !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  width: 80px !important;
+  min-width: 80px !important;
+  height: 54px !important;
+  padding: 9px 0 4px !important;
+  gap: 1px !important;
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  justify-content: center !important;
+}
+
+.pf2e-ui .pf2e-remaster-sheet .pf2e-lvl-shield-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.pf2e-ui .pf2e-remaster-sheet .pf2e-heraldic-level .lvl-lbl,
+.pf2e-ui .pf2e-remaster-sheet .pf2e-heraldic-level input.lvl-in {
+  position: relative;
+  z-index: 1;
+}
+
+.pf2e-ui .pf2e-remaster-sheet .pf2e-heraldic-level .lvl-lbl {
+  font-family: 'Segoe UI', Roboto, sans-serif !important;
+  font-size: 0.54rem !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.08em !important;
+  color: #e8c77a !important;
+}
+
+.pf2e-ui .pf2e-remaster-sheet .pf2e-heraldic-level input.lvl-in {
+  font-family: 'Georgia', serif !important;
+  font-size: 1.25rem !important;
+  height: 22px !important;
+  width: 100% !important;
+  text-align: center !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  -moz-appearance: textfield !important;
+  appearance: textfield !important;
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  color: #ffffff !important;
+}
+
+.pf2e-ui .pf2e-remaster-sheet .pf2e-heraldic-level input.lvl-in::-webkit-inner-spin-button,
+.pf2e-ui .pf2e-remaster-sheet .pf2e-heraldic-level input.lvl-in::-webkit-outer-spin-button,
+.pf2e-ui .pf2e-remaster-sheet .pf2e-hero-banner .tat-xp-read input.tat-in-sm::-webkit-inner-spin-button,
+.pf2e-ui .pf2e-remaster-sheet .pf2e-hero-banner .tat-xp-read input.tat-in-sm::-webkit-outer-spin-button {
+  -webkit-appearance: none !important;
+  margin: 0 !important;
+}
+
+.pf2e-ui .pf2e-remaster-sheet .pf2e-hero-banner .tat-xp-col {
+  width: 100% !important;
+  min-width: 0 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 5px !important;
+  align-items: center !important;
+}
+
+.pf2e-ui .pf2e-remaster-sheet .pf2e-hero-banner .tat-xp {
+  width: 100% !important;
+  align-items: center !important;
+  gap: 3px !important;
+}
+
+.pf2e-ui .pf2e-remaster-sheet .pf2e-hero-banner .tat-xp-bar {
+  width: 100% !important;
+}
+
+.pf2e-ui .pf2e-remaster-sheet .pf2e-hero-banner .tat-xp-read {
+  display: flex !important;
+  align-items: baseline !important;
+  justify-content: center !important;
+  gap: 2px !important;
+  width: 100% !important;
+  font-size: 0.7rem !important;
+  color: #f3e5c8 !important;
+  margin: 0 auto !important;
+  text-align: center !important;
+}
+
+.pf2e-ui .pf2e-remaster-sheet .pf2e-hero-banner .tat-xp-read input.tat-in-sm {
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  width: 1.5em !important;
+  height: auto !important;
+  -moz-appearance: textfield !important;
+  appearance: textfield !important;
+  color: #f3d48a !important;
+  font-weight: 700 !important;
+  text-align: center !important;
+}
+
+.pf2e-ui .pf2e-remaster-sheet .pf2e-hero-actions-row {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 5px !important;
+  width: 100% !important;
+}
+
+.pf2e-ui .pf2e-remaster-sheet .pf2e-hero-banner .pf2e-spend-hero-btn,
+.pf2e-ui .pf2e-remaster-sheet .pf2e-hero-banner .tat-levelup-btn,
+.pf2e-ui .pf2e-remaster-sheet .pf2e-hero-banner .tat-builder-launch-btn {
+  background: rgba(25, 5, 6, 0.55) !important;
+  border: 1px solid rgba(212, 167, 78, 0.55) !important;
+  color: #f3d48a !important;
+  border-radius: 4px !important;
+  padding: 3px 8px !important;
+  font-family: 'Segoe UI', Roboto, sans-serif !important;
+  font-size: 0.68rem !important;
+  font-weight: 600 !important;
+  text-transform: none !important;
+  letter-spacing: 0 !important;
+  white-space: nowrap !important;
+  height: auto !important;
+  width: auto !important;
+  flex: 0 0 auto !important;
+}
+
+/* 4. EDITORIAL TAB BAR */
+.pf2e-ui .pf2e-remaster-sheet .pf2e-editorial-tabs {
+  grid-column: 1 / -1 !important;
+  display: flex !important;
+  align-items: center !important;
+  background: #f8f1e4 !important;
+  border: none !important;
+  border-bottom: 1.5px solid rgba(92, 20, 18, 0.25) !important;
+  padding: 0 14px !important;
+  margin: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: 0 1px 4px rgba(45, 25, 10, 0.08) !important;
+}
+
+.pf2e-ui .pf2e-remaster-sheet .pf2e-editorial-tabs .tat-active-tab-title {
+  display: none !important;
+}
+
+.pf2e-ui .pf2e-remaster-sheet .pf2e-editorial-tabs .tat-tab-icons {
+  display: flex !important;
+  flex-wrap: nowrap !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 4px !important;
+  width: 100% !important;
+  overflow-x: auto !important;
+  scrollbar-width: none;
+}
+
+.pf2e-ui .pf2e-remaster-sheet .pf2e-editorial-tabs .pf2e-tab-btn {
+  width: auto !important;
+  height: auto !important;
+  flex: 1 1 auto !important;
+  text-align: center !important;
+  justify-content: center !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  border: none !important;
+  border-bottom: 2.5px solid transparent !important;
+  color: #5a3c22 !important;
+  font-family: 'Segoe UI', Roboto, sans-serif !important;
+  font-size: 0.8rem !important;
+  font-weight: 700 !important;
+  padding: 8px 6px !important;
+  white-space: nowrap !important;
+  box-shadow: none !important;
+}
+
+.pf2e-ui .pf2e-remaster-sheet .pf2e-editorial-tabs .pf2e-tab-btn.active,
+.pf2e-ui .pf2e-remaster-sheet .pf2e-editorial-tabs .pf2e-tab-btn.is-active {
+  color: #5c1412 !important;
+  border-bottom-color: #c8963e !important;
+  background: rgba(200, 150, 62, 0.1) !important;
+}
+
+.pf2e-ui .pf2e-remaster-sheet .pf2e-editorial-tabs .pf2e-browser-launch-btn {
+  flex: 0 0 auto !important;
+  margin-left: 6px !important;
+  padding: 8px 10px !important;
+  color: #5c1412 !important;
+}
+
+/* 5. LEFT COMBAT RAIL */
+.pf2e-ui .pf2e-remaster-sheet .tat-rail {
+  width: 100% !important;
+  border-radius: 0 !important;
+  border: none !important;
+  border-right: 2px solid #d4a74e !important;
+  background-color: #3d0b0d !important;
+  background-image: linear-gradient(180deg, #531112 0%, #330809 100%) !important;
+  box-shadow: inset -1px 0 0 rgba(212, 167, 78, 0.25) !important;
+}
+
+.pf2e-ui .pf2e-remaster-sheet .tat-rail > .tat-block {
+  padding: 5px 9px !important;
+}
+
+.pf2e-ui .pf2e-remaster-sheet .tat-rail > .tat-block > h3.tat-label,
+.pf2e-ui .pf2e-remaster-sheet .tat-rail .tat-saves-card .tat-row-header .tat-label {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 8px !important;
+  color: #f3d799 !important;
+}
+
+.pf2e-ui .pf2e-remaster-sheet .tat-rail > .tat-block > h3.tat-label::before,
+.pf2e-ui .pf2e-remaster-sheet .tat-rail > .tat-block > h3.tat-label::after,
+.pf2e-ui .pf2e-remaster-sheet .tat-rail .tat-saves-card .tat-row-header .tat-label::before,
+.pf2e-ui .pf2e-remaster-sheet .tat-rail .tat-saves-card .tat-row-header .tat-label::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(212, 167, 78, 0.65), transparent);
+}
+
+.pf2e-ui .pf2e-remaster-sheet .tat-rail .pf2e-hp-compact-top {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 6px !important;
+  margin: 2px 0 4px !important;
+}
+
+.pf2e-ui .pf2e-remaster-sheet .tat-rail .pf2e-hp-main-pair {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 3px;
+}
+
+.pf2e-ui .pf2e-remaster-sheet .tat-rail .pf2e-hp-main-pair input.tat-hp-cur {
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  color: #f3d48a !important;
+  font-size: 1.45rem !important;
+  font-weight: 800 !important;
+  width: 1.9em !important;
+  height: auto !important;
+  padding: 0 !important;
+  text-align: left !important;
+}
+
+.pf2e-ui .pf2e-remaster-sheet .tat-rail .pf2e-hp-slash {
+  color: rgba(251, 245, 230, 0.65);
+  font-size: 1.05rem;
+}
+
+.pf2e-ui .pf2e-remaster-sheet .tat-rail .pf2e-hp-main-pair input.pf2e-hp-max-in {
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  color: #f3d48a !important;
+  font-size: 1.05rem !important;
+  font-weight: 700 !important;
+  width: 2em !important;
+  height: auto !important;
+  padding: 0 !important;
+  text-align: left !important;
+}
+
+.pf2e-ui .pf2e-remaster-sheet .tat-rail .pf2e-hp-unit {
+  font-size: 0.72rem;
+  color: #e8c77a;
+  font-weight: 700;
+}
+
+.pf2e-ui .pf2e-remaster-sheet .tat-rail .pf2e-hp-temp-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: rgba(20, 4, 5, 0.55);
+  border: 1px solid rgba(212, 167, 78, 0.45);
+  border-radius: 4px;
+  padding: 2px 6px;
+  font-size: 0.68rem;
+  color: #f3e5c8;
+  font-weight: 600;
+}
+
+.pf2e-ui .pf2e-remaster-sheet .tat-rail .pf2e-hp-temp-pill input {
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  color: #f3d48a !important;
+  font-size: 0.74rem !important;
+  font-weight: 700 !important;
+  width: 1.8em !important;
+  height: auto !important;
+  padding: 0 !important;
+  text-align: center !important;
+}
+
+.pf2e-ui .pf2e-remaster-sheet .tat-rail .pf2e-hp-bottom-split {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.pf2e-ui .pf2e-remaster-sheet .tat-rail .pf2e-vital-track {
+  gap: 5px !important;
+}
+
+.pf2e-ui .pf2e-remaster-sheet .tat-rail .pf2e-vital-track .track-lbl {
+  font-size: 0.63rem !important;
+  letter-spacing: 0.02em !important;
+  min-width: 66px !important;
+}
+
+.pf2e-ui .pf2e-remaster-sheet .tat-rail .pf2e-vital-track .track-pips {
+  gap: 3px !important;
+}
+
+.pf2e-ui .pf2e-remaster-sheet .tat-rail .pf2e-hp-actions {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 3px !important;
+  margin: 0 !important;
+  flex: none !important;
+}
+
+.pf2e-ui .pf2e-remaster-sheet .tat-rail .pf2e-hp-actions .tat-btn-xs {
+  padding: 2px 8px !important;
+  font-size: 0.66rem !important;
+  text-align: center !important;
+  justify-content: center !important;
+}
+
+.pf2e-ui .pf2e-remaster-sheet .tat-rail .pf2e-hp-actions .tat-btn-xs,
+.pf2e-ui .pf2e-remaster-sheet .tat-rail .stat-rank-tag,
+.pf2e-ui .pf2e-remaster-sheet .tat-rail .tat-seal-pill {
+  background: rgba(20, 4, 5, 0.55) !important;
+  border: 1px solid rgba(212, 167, 78, 0.5) !important;
+  color: #f3d48a !important;
+  padding: 2px 7px !important;
+  font-size: 0.68rem !important;
+  text-transform: none !important;
+}
+
+.pf2e-ui .pf2e-remaster-sheet .tat-rail .pf2e-perc-init-row {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 5px !important;
+  width: 100% !important;
+}
+
+.pf2e-ui .pf2e-remaster-sheet .tat-rail .pf2e-perc-init-row + .pf2e-perc-init-row {
+  margin-top: 4px !important;
+}
+
+.pf2e-ui .pf2e-remaster-sheet .tat-rail .pf2e-stat-row-lbl {
+  color: #f3e5c8 !important;
+  font-size: 0.72rem !important;
+  font-weight: 700 !important;
+  white-space: nowrap !important;
+}
+
+.pf2e-ui .pf2e-remaster-sheet .tat-rail .pf2e-mini-rank-pill {
+  background: rgba(20, 4, 5, 0.55) !important;
+  border: 1px solid rgba(212, 167, 78, 0.45) !important;
+  border-radius: 3px !important;
+  color: #ffe8ad !important;
+  font-size: 0.64rem !important;
+  font-weight: 700 !important;
+  padding: 1px 6px !important;
+  margin-left: auto !important;
+  cursor: pointer;
+}
+
+.pf2e-ui .pf2e-remaster-sheet .tat-rail select.init-skill-select {
+  background: rgba(20, 4, 5, 0.55) !important;
+  border: 1px solid rgba(212, 167, 78, 0.45) !important;
+  color: #f3d48a !important;
+  border-radius: 4px !important;
+  font-size: 0.68rem !important;
+  padding: 1px 4px !important;
+  flex: 1 1 0 !important;
+  min-width: 0 !important;
+  height: 22px !important;
+}
+
+.pf2e-ui .pf2e-remaster-sheet .tat-rail .pf2e-perc-init-row .stat-roll-badge {
+  background: rgba(110, 22, 24, 0.85) !important;
+  border: 1px solid rgba(212, 167, 78, 0.55) !important;
+  border-radius: 4px !important;
+  color: #fbf5e6 !important;
+  padding: 2px 7px !important;
+  height: 22px !important;
+  min-width: 44px !important;
+  font-size: 0.76rem !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 4px !important;
+  flex: none !important;
+}
+
+.pf2e-ui .pf2e-remaster-sheet .tat-rail .pf2e-perc-init-row .stat-roll-badge i {
+  font-size: 0.68rem !important;
+  color: #e8c77a !important;
+}
+
+.pf2e-ui .pf2e-remaster-sheet .tat-rail .tat-saves-3col {
+  gap: 6px !important;
+  padding-bottom: 12px !important;
+}
+
+.pf2e-ui .pf2e-remaster-sheet .tat-rail .tat-save-col {
+  position: relative !important;
+  overflow: visible !important;
+  background: transparent !important;
+  border: 8px solid transparent !important;
+  border-image-source: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='48' viewBox='0 0 48 48'%3E%3Cpath d='M9 1.5 L39 1.5 A7.5 7.5 0 0 0 46.5 9 L46.5 39 A7.5 7.5 0 0 0 39 46.5 L9 46.5 A7.5 7.5 0 0 0 1.5 39 L1.5 9 A7.5 7.5 0 0 0 9 1.5 Z' fill='%23470e10' stroke='%23d4a74e' stroke-width='1.5'/%3E%3Cpath d='M10.5 4.5 L37.5 4.5 A6 6 0 0 0 43.5 10.5 L43.5 37.5 A6 6 0 0 0 37.5 43.5 L10.5 43.5 A6 6 0 0 0 4.5 37.5 L4.5 10.5 A6 6 0 0 0 10.5 4.5 Z' fill='none' stroke='%23ffe196' stroke-width='0.8' stroke-opacity='0.4'/%3E%3C/svg%3E") !important;
+  border-image-slice: 14 fill !important;
+  border-image-width: 9px !important;
+  border-radius: 0 !important;
+  padding: 2px 2px 10px !important;
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  gap: 2px !important;
+}
+
+.pf2e-ui .pf2e-remaster-sheet .tat-rail .tat-save-badge-btn {
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+  color: #fbf5e6 !important;
+  font-size: 1rem !important;
+  font-weight: 800 !important;
+  line-height: 1.1 !important;
+}
+
+.pf2e-ui .pf2e-remaster-sheet .tat-rail .tat-save-col .tat-seal-pill {
+  position: absolute !important;
+  bottom: -15px !important;
+  left: 50% !important;
+  transform: translateX(-50%) !important;
+  width: 17px !important;
+  height: 17px !important;
+  padding: 0 !important;
+  border-radius: 50% !important;
+  background: #2b0b0d !important;
+  border: 1.5px solid #d4a74e !important;
+  color: #ffe8ad !important;
+  font-size: 0.6rem !important;
+  font-weight: 800 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+}
+
+.pf2e-ui .pf2e-remaster-sheet .tat-rail .tat-mitigation-row {
+  background: rgba(20, 4, 5, 0.35) !important;
+  border: 1px solid rgba(212, 167, 78, 0.22) !important;
+  border-radius: 4px !important;
+  padding: 3px 7px !important;
+  margin-bottom: 4px !important;
+}
+
+.pf2e-ui .pf2e-remaster-sheet .tat-rail select.tat-cond-add {
+  background: rgba(20, 4, 5, 0.55) !important;
+  border: 1px solid rgba(212, 167, 78, 0.45) !important;
+  color: #f3d48a !important;
+  border-radius: 4px !important;
+  font-size: 0.74rem !important;
+}
+
+.pf2e-ui .pf2e-remaster-sheet .tat-rail .tat-banner-tail {
+  display: none !important;
+}
+
+.pf2e-ui .pf2e-remaster-sheet .tat-rail .tat-blue-shield.pf2e-heraldic-ac {
+  position: relative !important;
+  background: transparent !important;
+  border: none !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  width: 68px !important;
+  height: 74px !important;
+}
+
+.pf2e-ui .pf2e-remaster-sheet .tat-rail .pf2e-ac-shield-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.pf2e-ui .pf2e-remaster-sheet .tat-rail .pf2e-heraldic-ac > *:not(svg) {
+  position: relative;
+  z-index: 1;
+}
+
+.pf2e-ui .pf2e-remaster-sheet .tat-rail .tat-shield-seal-btn {
+  position: absolute !important;
+  top: 2px !important;
+  right: -5px !important;
+  width: 18px !important;
+  height: 18px !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  border-radius: 50% !important;
+  border: 1.5px solid #e2b857 !important;
+  background: #2b0b0d !important;
+  color: #ffe8ad !important;
+  font-size: 0.6rem !important;
+  font-weight: 800 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.65) !important;
+  z-index: 2 !important;
+}
+
+.pf2e-ui .pf2e-remaster-sheet .tat-rail .tat-shield-ac-val {
+  margin-top: 4px !important;
+}
+
+/* 6. RIGHT MAIN STAGE */
+.pf2e-ui .pf2e-remaster-sheet .tat-main {
+  padding: 10px 14px 14px !important;
+  gap: 10px !important;
+  background: #f4ecdf !important;
+}
+
+.pf2e-ui .pf2e-remaster-sheet .tat-fixed-attrs {
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+}
+
+.pf2e-ui .pf2e-remaster-sheet .tat-fixed-attrs .pf2e-section-head {
+  justify-content: center !important;
+  gap: 10px !important;
+  margin-bottom: 6px !important;
+}
+
+.pf2e-ui .pf2e-remaster-sheet .tat-fixed-attrs .pf2e-section-head::before,
+.pf2e-ui .pf2e-remaster-sheet .tat-fixed-attrs .pf2e-section-head::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(164, 124, 52, 0.75), transparent);
+}
+
+.pf2e-ui .pf2e-remaster-sheet .tat-ribbon-cell {
+  position: relative !important;
+  border: 10px solid transparent !important;
+  border-image-source: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='48' viewBox='0 0 48 48'%3E%3Cpath d='M9 1.5 L39 1.5 A7.5 7.5 0 0 0 46.5 9 L46.5 39 A7.5 7.5 0 0 0 39 46.5 L9 46.5 A7.5 7.5 0 0 0 1.5 39 L1.5 9 A7.5 7.5 0 0 0 9 1.5 Z' fill='%23fbf6ec' stroke='%23c8a258' stroke-width='1.3'/%3E%3Cpath d='M10.5 4.5 L37.5 4.5 A6 6 0 0 0 43.5 10.5 L43.5 37.5 A6 6 0 0 0 37.5 43.5 L10.5 43.5 A6 6 0 0 0 4.5 37.5 L4.5 10.5 A6 6 0 0 0 10.5 4.5 Z' fill='none' stroke='%23dfd0ad' stroke-width='0.9'/%3E%3C/svg%3E") !important;
+  border-image-slice: 14 fill !important;
+  border-image-width: 11px !important;
+  border-image-repeat: stretch !important;
+  background-color: transparent !important;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cpolygon points='20,3 35,12 35,28 20,37 5,28 5,12' fill='none' stroke='%23c8a258' stroke-width='1.3' stroke-opacity='0.22'/%3E%3Cpolygon points='20,3 29,15 20,25 11,15' fill='none' stroke='%23c8a258' stroke-width='0.9' stroke-opacity='0.18'/%3E%3C/svg%3E") !important;
+  background-position: center 52% !important;
+  background-repeat: no-repeat !important;
+  background-size: 36px 36px !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+}
+
+.pf2e-ui .pf2e-remaster-sheet .tat-ribbon-val-box,
+.pf2e-ui .pf2e-remaster-sheet .tat-ribbon-cell input.tat-attr-mod {
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+}
+
+.pf2e-ui .pf2e-remaster-sheet .tat-ribbon-cell input.tat-attr-mod {
+  font-size: 1.35rem !important;
+  font-weight: 800 !important;
+  color: #1f140a !important;
+}
+
+.pf2e-ui .pf2e-remaster-sheet .tat-attr-dice-icon {
+  display: none !important;
+}
+
+.pf2e-ui .pf2e-remaster-sheet .tat-attr-fullname {
+  display: block;
+  text-align: center;
+  font-size: 0.65rem;
+  color: #6d4f30;
+  font-weight: 600;
+  line-height: 1.1;
+  margin-top: 1px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Overview Trio & Duo Cards */
+.pf2e-overview-trio {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: stretch;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.pf2e-overview-duo {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: stretch;
+  gap: 10px;
+}
+
+.pf2e-ui .pf2e-overview-trio .pf2e-mini-card,
+.pf2e-ui .pf2e-overview-duo .pf2e-quick-combat-card,
+.pf2e-ui .pf2e-overview-duo .pf2e-details-traits-card {
+  margin: 0 !important;
+  height: 100% !important;
+  min-width: 0 !important;
+  overflow: hidden !important;
+  display: flex !important;
+  flex-direction: column !important;
+  background: transparent !important;
+  border: 10px solid transparent !important;
+  border-image-source: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='48' viewBox='0 0 48 48'%3E%3Cpath d='M9 1.5 L39 1.5 A7.5 7.5 0 0 0 46.5 9 L46.5 39 A7.5 7.5 0 0 0 39 46.5 L9 46.5 A7.5 7.5 0 0 0 1.5 39 L1.5 9 A7.5 7.5 0 0 0 9 1.5 Z' fill='%23fbf6ec' stroke='%23c8a258' stroke-width='1.3'/%3E%3Cpath d='M10.5 4.5 L37.5 4.5 A6 6 0 0 0 43.5 10.5 L43.5 37.5 A6 6 0 0 0 37.5 43.5 L10.5 43.5 A6 6 0 0 0 4.5 37.5 L4.5 10.5 A6 6 0 0 0 10.5 4.5 Z' fill='none' stroke='%23dfd0ad' stroke-width='0.9'/%3E%3C/svg%3E") !important;
+  border-image-slice: 14 fill !important;
+  border-image-width: 11px !important;
+  border-image-repeat: stretch !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+}
+
+.pf2e-ui .pf2e-overview-trio .pf2e-mini-card .pf2e-section-head,
+.pf2e-ui .pf2e-overview-duo .pf2e-quick-combat-card .pf2e-section-head,
+.pf2e-ui .pf2e-overview-duo .pf2e-details-traits-card .pf2e-section-head {
+  flex: none !important;
+  height: 24px !important;
+  min-height: 24px !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  border-bottom: 1px solid rgba(164, 124, 52, 0.25) !important;
+  padding: 0 0 4px 0 !important;
+  margin: 0 0 6px 0 !important;
+}
+
+.pf2e-ui .pf2e-mini-card .pf2e-section-head .tat-label,
+.pf2e-ui .pf2e-quick-combat-card .pf2e-section-head .tat-label,
+.pf2e-ui .pf2e-details-traits-card .pf2e-section-head .tat-label {
+  font-size: 0.72rem !important;
+  line-height: 1 !important;
+  white-space: nowrap !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 5px !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+
+.pf2e-ui .pf2e-mini-card .pf2e-section-head .tat-icon-btn {
+  color: #7c3824 !important;
+  font-size: 0.74rem !important;
+  opacity: 0.85 !important;
+}
+
+.pf2e-ui .pf2e-mini-card .pf2e-section-head .tat-icon-btn:hover {
+  color: #5c1412 !important;
+  opacity: 1 !important;
+}
+
+.pf2e-ui .pf2e-overview-trio .tat-tag-lang {
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+  color: #1f140a !important;
+  font-size: 0.85rem !important;
+  font-weight: 700 !important;
+  text-transform: none !important;
+}
+
+.pf2e-quick-stats-line {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 6px 0 10px;
+  font-size: 0.85rem;
+}
+
+.pf2e-quick-stat {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.pf2e-quick-stat .qs-lbl {
+  color: #5c1412;
+  font-weight: 700;
+  text-transform: uppercase;
+  font-size: 0.74rem;
+}
+
+.pf2e-quick-actions-row {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 3px;
+}
+
+.pf2e-ui .pf2e-quick-combat-card .pf2e-quick-btn {
+  background: #5c1412 !important;
+  color: #f3d48a !important;
+  border: 1px solid #8c2a26 !important;
+  border-radius: 4px !important;
+  padding: 3px 5px !important;
+  font-size: 0.72rem !important;
+  font-weight: 700 !important;
+  cursor: pointer;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 3px !important;
+  flex: 0 0 auto !important;
+  white-space: nowrap !important;
+}
+
+.pf2e-details-inline-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 5px 10px;
+  margin: 6px 0 8px;
+}
+
+.pf2e-inline-field {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.8rem;
+  min-width: 0;
+}
+
+.pf2e-inline-field-full {
+  grid-column: 1 / -1;
+}
+
+.pf2e-inline-field .demo-lbl,
+.pf2e-traits-inline-row .demo-lbl {
+  color: #5c1412;
+  font-weight: 700;
+  font-size: 0.72rem;
+  white-space: nowrap;
+}
+
+.pf2e-ui .pf2e-details-traits-card input.pf2e-ghost-in {
+  background: transparent !important;
+  border: none !important;
+  border-bottom: 1px solid rgba(164, 124, 52, 0.35) !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  padding: 1px 4px !important;
+  font-size: 0.8rem !important;
+  color: #1f140a !important;
+  width: 0 !important;
+  flex: 1 1 0 !important;
+  min-width: 0 !important;
+}
+
+.pf2e-traits-inline-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(164, 124, 52, 0.25);
+}
+
+/* 7. COMBAT TOGGLES & SPELLCASTING BAR ALIGNMENT */
+.pf2e-ui .pf2e-remaster-sheet .pf2e-toggle-btn {
+  width: auto !important;
+  max-width: none !important;
+  padding: 4px 10px !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  white-space: nowrap !important;
+}
+
+.pf2e-ui .pf2e-remaster-sheet .pf2e-spell-controls-group {
+  display: flex !important;
+  align-items: flex-end !important;
+  justify-content: space-between !important;
+  gap: 10px !important;
+  flex-wrap: wrap !important;
+  width: 100% !important;
+}
+
+.pf2e-ui .pf2e-remaster-sheet .pf2e-spell-casting-bar select.tat-select,
+.pf2e-ui .pf2e-remaster-sheet .pf2e-spell-rest-actions .tat-btn-xs {
+  height: 28px !important;
+  box-sizing: border-box !important;
+  display: inline-flex !important;
+  align-items: center !important;
+}
+
+.pf2e-ui .pf2e-remaster-sheet .pf2e-spell-rest-actions {
+  display: flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+}
+
+/* 8. SPELL & FEAT ROW ICONS + CLEAN FEAT CARDS (NO OVERLAP / NO MUDDY BG) */
+.pf2e-ui .pf2e-remaster-sheet .pf2e-row-icon {
+  width: 24px !important;
+  height: 24px !important;
+  border-radius: 4px !important;
+  border: 1px solid #c8a258 !important;
+  background: #2b0b0d !important;
+  object-fit: cover !important;
+  flex: none !important;
+}
+
+.pf2e-ui .pf2e-remaster-sheet .pf2e-feat-card {
+  background: linear-gradient(180deg, #fffdf7 0%, #f8efe0 100%) !important;
+  border: 1px solid #c8a258 !important;
+  border-radius: 5px !important;
+  color: #1f140a !important;
+}
+
+.pf2e-ui .pf2e-remaster-sheet .pf2e-feat-name-btn {
+  color: #5c1412 !important;
+  font-weight: 700 !important;
+}
+
+.pf2e-ui .pf2e-remaster-sheet .pf2e-feat-action-badge {
+  background: #5c1412 !important;
+  color: #fbf5e6 !important;
+  font-size: 0.7rem !important;
+  padding: 1px 6px !important;
+  border-radius: 3px !important;
+  white-space: nowrap !important;
+}
+
+.pf2e-ui .pf2e-remaster-sheet .pf2e-feat-level-tag {
+  background: rgba(92, 20, 18, 0.1) !important;
+  color: #5c1412 !important;
+  border: 1px solid rgba(92, 20, 18, 0.25) !important;
+}
+
+.pf2e-ui .pf2e-remaster-sheet .pf2e-feat-desc {
+  color: #4a3319 !important;
+}
+
+.pf2e-ui .pf2e-remaster-sheet .pf2e-feat-actions .tat-icon {
+  color: #5c1412 !important;
+  background: rgba(92, 20, 18, 0.08) !important;
+  border: 1px solid rgba(164, 124, 52, 0.35) !important;
+}
+
+.pf2e-ui .pf2e-remaster-sheet .pf2e-feat-exec-btn {
+  background: #5c1412 !important;
+  color: #fbf5e6 !important;
+  border: 1px solid #8c2a26 !important;
+  border-radius: 4px !important;
+  padding: 3px 8px !important;
+  font-size: 0.72rem !important;
+  font-weight: 700 !important;
+  white-space: nowrap !important;
+}
+
+.pf2e-ui .pf2e-remaster-sheet .pf2e-glyph-box {
+  width: auto !important;
+  min-width: 26px !important;
+  height: auto !important;
+  padding: 2px 6px !important;
+  background: #5c1412 !important;
+  color: #fbf5e6 !important;
+  border: 1px solid #8c2a26 !important;
+  border-radius: 4px !important;
+  font-size: 0.72rem !important;
+  white-space: nowrap !important;
+  flex: none !important;
+}
+
+/* 9. ICON WITH THE ACTION COST AS A SMALL MARKER UNDERNEATH */
+.pf2e-ui .pf2e-icon-cost {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  min-width: 34px;
+  padding: 0;
+  border: 0;
+  background: none;
+  flex: none;
+}
+
+.pf2e-ui button.pf2e-icon-cost {
+  cursor: pointer;
+}
+
+.pf2e-ui .pf2e-icon-cost img {
+  width: 34px;
+  height: 34px;
+  border: 1px solid #c8a258;
+  border-radius: 4px;
+  object-fit: cover;
+}
+
+.pf2e-ui button.pf2e-icon-cost:hover img,
+.pf2e-ui button.pf2e-icon-cost:focus-visible img {
+  border-color: #5c1412;
+  box-shadow: 0 0 0 1px #5c1412;
+}
+
+.pf2e-ui .pf2e-cost-mark {
+  color: #5c1412;
+  font-size: 0.58rem;
+  font-weight: 800;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.pf2e-ui .tat-pip[hidden] {
+  display: none !important;
+}
+
+.pf2e-ui .pf2e-cast-rank {
+  width: auto;
+  flex: none;
+}

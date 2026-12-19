@@ -3,8 +3,9 @@ import { multipleAttackPenalty } from './rules.mjs';
 import { buildStrike, buildDamage } from './checks.mjs';
 import { prepareActorRow } from './prepare-data.mjs';
 import { localize } from './i18n.mjs';
-import { heightenSpell } from './spellcasting.mjs';
+import { heightenSpell, spellRank } from './spellcasting.mjs';
 import { currentTargetIds, loadHolder } from './utils.mjs';
+import { spendActions } from './turn-actions.mjs';
 
 function num(v) {
   const n = Number(v);
@@ -91,7 +92,7 @@ export async function rollCheck(actor, { label = null, modifier = 0, dc = null, 
 }
 
 /** Skill check by key; `lore:<name>` addresses a free lore entry. */
-export async function rollSkill(actor, key) {
+export async function rollSkill(actor, key, { label: customLabel = null, dc = null, extraMeta = {} } = {}) {
   const prepActor = getPreparedActor(actor);
   const sd = actorData(prepActor);
   let modifier = 0;
@@ -113,11 +114,12 @@ export async function rollSkill(actor, key) {
     return null;
   }
   return baseRoll({
-    label,
+    label: customLabel || label,
     modifier,
     actor: prepActor,
+    dc,
     rollType: 'skill',
-    extraMeta: { skill: key, breakdown },
+    extraMeta: { skill: key, breakdown, ...extraMeta },
   });
 }
 
@@ -138,13 +140,14 @@ export async function rollSave(actor, key, { dc = null, label = null, extraMeta 
   });
 }
 
-export async function rollPerception(actor) {
+export async function rollPerception(actor, { label = null, dc = null } = {}) {
   const prepActor = getPreparedActor(actor);
   const sd = actorData(prepActor);
   return baseRoll({
-    label: localize('pf2e.defenses.perception', 'Perception'),
+    label: label || localize('pf2e.defenses.perception', 'Perception'),
     modifier: num(sd.perception?.total),
     actor: prepActor,
+    dc,
     rollType: 'perception',
     extraMeta: { breakdown: sd.perception?.breakdown },
   });
@@ -179,7 +182,7 @@ export async function rollAttack(actor, item, attackIndex = 0) {
     ...(strike.applied || []).map((m) => ({ label: m.label, value: m.value })),
   ];
 
-  return baseRoll({
+  const rolled = await baseRoll({
     label: strike.label,
     modifier: strike.total,
     actor: prepActor,
@@ -196,6 +199,8 @@ export async function rollAttack(actor, item, attackIndex = 0) {
       breakdown: strike.breakdown,
     },
   });
+  if (rolled) await spendActions(actor, '1');
+  return rolled;
 }
 
 /** Weapon damage: uses the single buildDamage pipeline. */
@@ -243,27 +248,30 @@ export async function rollSpellAttack(actor, { attackIndex = 0, item = null, cas
   });
 }
 
+/** Splits a spell's damage entries: `Heal` both heals and harms, others do one of the two. */
+export function spellDamageParts(spellData, heal = false) {
+  return Object.values(spellData?.damage || {}).filter((d) => d?.formula
+    && (heal ? d.kinds?.includes('healing') || d.type === 'healing' : d.type !== 'healing' && (!d.kinds?.length || d.kinds.includes('damage'))));
+}
+
 /**
- * Rolls heightened damage for a spell item.
+ * Rolls heightened damage for a spell item, or its healing when `heal` is set.
  */
-export async function rollSpellDamage(actor, spellItem, { castRank = null, critical = false, targetIds = currentTargetIds(), castKey = null } = {}) {
+export async function rollSpellDamage(actor, spellItem, { castRank = null, critical = false, targetIds = currentTargetIds(), castKey = null, heal = false } = {}) {
   const prepActor = getPreparedActor(actor);
   const sd = actorData(prepActor);
   const sys = spellItem?.system || spellItem?.data || {};
-  const heightened = heightenSpell(sys, castRank || sys.rank || 1);
+  const heightened = heightenSpell(sys, castRank || spellRank(sys));
 
   const dmgParts = [];
-  if (heightened.damage) {
-    for (const d of Object.values(heightened.damage)) {
-      if (d?.formula) {
-        let f = String(d.formula).trim();
-        if (d.applyMod) {
-          const mod = num(sd.spellcasting?.mod || sd.abilities?.[sd.spellcasting?.keyAbility || 'int']?.value);
-          if (mod !== 0) f = `${f} ${mod >= 0 ? '+' : '-'} ${Math.abs(mod)}`;
-        }
-        dmgParts.push({ formula: f, type: d.type || 'untyped' });
-      }
+  for (const d of spellDamageParts(heightened, heal)) {
+    let f = String(d.formula).trim();
+    if (d.applyMod) {
+      const attr = sd.spellcasting?.attribute || sd.spellcasting?.keyAbility || 'int';
+      const mod = num(sd.spellcasting?.mod || sd.abilities?.[attr]?.value);
+      if (mod !== 0) f = `${f} ${mod >= 0 ? '+' : '-'} ${Math.abs(mod)}`;
     }
+    dmgParts.push({ formula: f, type: heal ? 'healing' : d.type || 'untyped' });
   }
 
   if (dmgParts.length === 0) return null;
@@ -271,7 +279,7 @@ export async function rollSpellDamage(actor, spellItem, { castRank = null, criti
   let fullFormula = dmgParts.map((p) => p.formula).join(' + ');
   if (critical) fullFormula = `2 * (${fullFormula})`;
 
-  const label = `${localize('pf2e.combatTools.damage', 'Damage')}: ${spellItem.name || 'Spell'}${critical ? ' (Critical)' : ''}`;
+  const label = `${heal ? localize('pf2e.chat.rollHealing', 'Healing') : localize('pf2e.combatTools.damage', 'Damage')}: ${spellItem.name || 'Spell'}${critical ? ' (Critical)' : ''}`;
 
   if (window.Loom?.dispatchRoll) {
     window.Loom.dispatchRoll({
@@ -289,7 +297,7 @@ export async function rollSpellDamage(actor, spellItem, { castRank = null, criti
         // shortcut: multi-type spell damage is applied as its first type; split per type when the roll card keeps per-type totals
         damageType: dmgParts[0].type,
         // A save spell hurts each target by its own save result (see trackSpellSaves), so it is never applied in full here.
-        ...(heightened.defense?.save ? { castKey, ts: Date.now() } : autoApplyMeta(targetIds)),
+        ...(heightened.defense?.save && !heal ? { castKey, ts: Date.now() } : autoApplyMeta(targetIds)),
       },
     });
   }

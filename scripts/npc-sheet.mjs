@@ -5,14 +5,17 @@
 // personagem (debounce, drop, onAction); sem abas.
 import { LoomHandlebarsMixin, LoomActorSheet, api, windowManager } from '/_loom/sdk/index.js';
 import { ATTRIBUTE_KEYS, CONDITIONS, RANK_KEYS, SAVE_KEYS, SKILL_ABILITIES } from './config.mjs';
-import { fmtMod, setPathValue, resolveActorPortrait, getItemType, readValue, readDescription, readActionCost, normalizeItemData, promptLoomInput } from './utils.mjs';
+import { fmtMod, setPathValue, resolveActorPortrait, getItemType, readValue, readDescription, readActionCost, normalizeItemData, promptLoomInput, loadHolder, withRemovedConditions } from './utils.mjs';
 import { getDefaultData } from './schema.mjs';
 import { prepareActorRow } from './prepare-data.mjs';
 import { proficiencyBonus, multipleAttackPenalty } from './rules.mjs';
-import { buildStrike } from './checks.mjs';
+import { buildStrike, itemData } from './checks.mjs';
 import { rollCheck, rollSkill, rollSave, rollPerception, rollAttack, rollDamage } from './roll-engine.mjs';
 import { Pf2eItemSheet } from './item-sheet.mjs';
 import { sendChatCard } from './chat-card.mjs';
+import { actionGlyph, useItemAction } from './item-actions.mjs';
+import { resolveItemIcon } from './item-icons.mjs';
+import { syncEidolon } from './eidolon.mjs';
 import { localize } from './i18n.mjs';
 
 import {
@@ -160,13 +163,11 @@ export class Pf2eNpcSheet extends LoomHandlebarsMixin(LoomActorSheet) {
 
       const rawData = source.system || source.data || getDefaultData(itemType);
       const normalizedData = normalizeItemData(rawData, itemType);
-      await api.post('/items', {
-        worldId: window.Loom?.world?.id || this.document.worldId,
+      await api.post(`/actors/${this.document.id}/items`, {
         name: source.name,
         type: itemType,
         imgUrl: source.imgUrl || source.img || '',
         data: normalizedData,
-        actorId: this.document.id,
       });
       await this._reloadDocument();
     } catch (err) {
@@ -236,6 +237,10 @@ export class Pf2eNpcSheet extends LoomHandlebarsMixin(LoomActorSheet) {
     const submitData = { systemData: sd };
     if (name !== undefined) submitData.name = name;
     await api.put(`${this.apiRoute}/${this.document.id}`, submitData);
+    if (sd.summonerId && [...pending.keys()].some((key) => key.startsWith('sd:hp.'))) {
+      await api.put(`/actors/${sd.summonerId}`, { systemData: { hp: { value: num(sd.hp?.value), temp: num(sd.hp?.temp) } } });
+      await syncEidolon(sd.summonerId);
+    }
     await this._reloadDocument();
   }
 
@@ -246,12 +251,18 @@ export class Pf2eNpcSheet extends LoomHandlebarsMixin(LoomActorSheet) {
     return prepareActorRow(row);
   }
 
+  /** Damage and healing: an eidolon's land on its summoner, who holds the shared Hit Points. */
   async _updateSystemData(mutate) {
     await this._reloadDocument();
-    const current = JSON.parse(JSON.stringify(this.document?.systemData || {}));
+    const summonerId = this.document?.systemData?.summonerId;
+    const pool = summonerId ? await loadHolder(summonerId).catch(() => null) : null;
+    const before = JSON.parse(JSON.stringify((pool?.holder.systemData || this.document?.systemData)?.conditions || {}));
+    const current = JSON.parse(JSON.stringify(pool?.holder.systemData || this.document?.systemData || {}));
     const next = mutate(current);
     if (next === false) return false;
-    await api.put(`${this.apiRoute}/${this.document.id}`, { systemData: next || current });
+    const body = next || current;
+    await api.put(pool?.path || `${this.apiRoute}/${this.document.id}`, { systemData: { ...body, conditions: withRemovedConditions(before, body.conditions) } });
+    if (pool) await syncEidolon(summonerId);
     await this._reloadDocument();
     return true;
   }
@@ -261,7 +272,7 @@ export class Pf2eNpcSheet extends LoomHandlebarsMixin(LoomActorSheet) {
     const conditions = { ...(sd.conditions || {}) };
     if (value === null || value === undefined || value === 0 || value === false) delete conditions[id];
     else conditions[id] = value;
-    await api.put(`${this.apiRoute}/${this.document.id}`, { systemData: { ...sd, conditions } });
+    await api.put(`${this.apiRoute}/${this.document.id}`, { systemData: { ...sd, conditions: withRemovedConditions(sd.conditions, conditions) } });
     await this._reloadDocument();
   }
 
@@ -274,7 +285,7 @@ export class Pf2eNpcSheet extends LoomHandlebarsMixin(LoomActorSheet) {
   }
 
   _weaponRow(preparedDoc, item) {
-    const idata = item.system || item.data || {};
+    const idata = itemData(item);
     let dmgFormula = String(idata.damage || '').trim();
     if (!dmgFormula && idata.damageRolls) {
       const rolls = Object.values(idata.damageRolls).map((r) => r.damage || r.formula).filter(Boolean);
@@ -286,6 +297,7 @@ export class Pf2eNpcSheet extends LoomHandlebarsMixin(LoomActorSheet) {
     return {
       id: item.id,
       name: item.name,
+      imgUrl: resolveItemIcon(item),
       atk: [fmtMod(strike0.total), fmtMod(strike1.total), fmtMod(strike2.total)],
       damage: dmgFormula,
       agile: !!idata.agile || (Array.isArray(idata.traits) && idata.traits.includes('agile')),
@@ -318,14 +330,14 @@ export class Pf2eNpcSheet extends LoomHandlebarsMixin(LoomActorSheet) {
 
     // Faixa de defesas com selo de posto: mesma montagem da ficha de personagem.
     const defenseRanks = [
-      { labelKey: 'pf2e.defenses.ac', path: 'armor.rank', rank: sd.armor?.rank || 'U', rankOptions: rankOptions(sd.armor?.rank || 'U') },
+      { labelKey: 'pf2e.defenses.ac', path: 'armor.rank', rank: sd.armor?.effectiveRank || sd.armor?.rank || 'U', rankOptions: rankOptions(sd.armor?.effectiveRank || sd.armor?.rank || 'U') },
       ...SAVE_KEYS.map((k) => ({
         labelKey: `pf2e.defenses.${k}`,
         path: `saves.${k}.rank`,
-        rank: sd.saves?.[k]?.rank || 'U',
-        rankOptions: rankOptions(sd.saves?.[k]?.rank || 'U'),
+        rank: sd.saves?.[k]?.effectiveRank || sd.saves?.[k]?.rank || 'U',
+        rankOptions: rankOptions(sd.saves?.[k]?.effectiveRank || sd.saves?.[k]?.rank || 'U'),
       })),
-      { labelKey: 'pf2e.defenses.perception', path: 'perception.rank', rank: sd.perception?.rank || 'U', rankOptions: rankOptions(sd.perception?.rank || 'U') },
+      { labelKey: 'pf2e.defenses.perception', path: 'perception.rank', rank: sd.perception?.effectiveRank || sd.perception?.rank || 'U', rankOptions: rankOptions(sd.perception?.effectiveRank || sd.perception?.rank || 'U') },
       { labelKey: 'pf2e.defenses.classDC', path: 'classDC.rank', rank: sd.classDC?.rank || 'U', rankOptions: rankOptions(sd.classDC?.rank || 'U') },
     ];
     const tileValue = { ac: String(num(sd.armor?.value)), fortitude: fmtMod(num(sd.saves?.fortitude?.total)),
@@ -345,7 +357,7 @@ export class Pf2eNpcSheet extends LoomHandlebarsMixin(LoomActorSheet) {
     const weapons = items.filter((i) => i.type === 'weapon' || i.type === 'melee')
       .map((i) => this._weaponRow(row, i));
     const actionItems = items.filter((i) => i.type === 'action').map((i) => ({
-      id: i.id, name: i.name, actions: String((i.system || i.data || {}).actions || ''),
+      id: i.id, name: i.name, imgUrl: resolveItemIcon(i), actions: actionGlyph(readActionCost(i.system || i.data || {}), ''),
     }));
 
     // Só perícias treinadas ou melhores aparecem na ficha de NPC.
@@ -432,28 +444,11 @@ export class Pf2eNpcSheet extends LoomHandlebarsMixin(LoomActorSheet) {
       void rollDamage(this.document, item, { critical: action === 'roll-damage-crit' });
       return;
     }
-    if (action === 'action-chat' || action === 'item-chat') {
+    if (action === 'action-use' || action === 'action-chat' || action === 'item-chat') {
       const itemId = id || target?.dataset?.id || target?.closest?.('[data-id]')?.dataset?.id;
       const item = itemId ? this._findItem(itemId) : null;
       if (!item) return;
-      const sys = item.system || item.data || {};
-      const desc = readDescription(sys.description);
-      const actionCost = readActionCost(sys);
-      const glyph = actionCost === 'reaction' ? '↺' : (actionCost === 'free' ? '◇' : (actionCost === '2' ? '◆◆' : (actionCost === '3' ? '◆◆◆' : (actionCost || '◆'))));
-      const traits = Array.isArray(sys.traits) ? sys.traits : (sys.traits ? [sys.traits] : []);
-      const iType = getItemType(item);
-      const typeLabel = iType === 'spell'
-        ? localize('pf2e.itemTypes.spell', 'Spell')
-        : (iType === 'feat'
-          ? localize('pf2e.itemTypes.feat', 'Feat')
-          : (iType === 'weapon' ? localize('pf2e.rolls.strike', 'Strike') : localize('pf2e.itemTypes.action', 'Action')));
-      void sendChatCard(this.document, {
-        name: item.name,
-        glyph,
-        traits,
-        desc,
-        type: typeLabel,
-      });
+      await useItemAction(this.document, item, { apply: action === 'action-use' });
       return;
     }
     if (action === 'item-open') {
@@ -466,12 +461,10 @@ export class Pf2eNpcSheet extends LoomHandlebarsMixin(LoomActorSheet) {
     }
     if (action === 'item-create') {
       if (!this.document || !target?.dataset?.type) return;
-      void api.post('/items', {
-        worldId: window.Loom?.world?.id || this.document.worldId,
+      void api.post(`/actors/${this.document.id}/items`, {
         name: 'New item',
         type: target.dataset.type,
         data: getDefaultData(target.dataset.type),
-        actorId: this.document.id,
       }).then(() => this._reloadDocument());
       return;
     }
@@ -495,7 +488,8 @@ export class Pf2eNpcSheet extends LoomHandlebarsMixin(LoomActorSheet) {
           amount: parsed.amount,
           damageType: parsed.damageType,
           isCritical,
-          isNpc: true,
+          // Eidolons and companions fall dying like characters
+          isNpc: !this.document?.systemData?.summonerId && !this.document?.systemData?.masterId,
           mitigation,
         });
         report = out.report;

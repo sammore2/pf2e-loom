@@ -6,6 +6,7 @@ import {
   consumeSpellResource,
   refocusActor,
   dailyPreparation,
+  restRecovery,
   spendHeroPoint,
   heroicRecovery,
 } from '../scripts/spellcasting.mjs';
@@ -60,8 +61,8 @@ describe('Spellcasting Resources & Hero Points', () => {
     const daily = dailyPreparation(actorSd);
     assert.equal(daily.systemData.spellSlots[1].value, 3);
     assert.equal(daily.systemData.focus.value, 2);
-    assert.equal(daily.systemData.hp.value, 40);
-    assert.equal(daily.systemData.heroPoints.value, 1);
+    assert.equal(daily.systemData.hp.value, 15);
+    assert.equal(daily.systemData.heroPoints.value, 0);
   });
 
   it('Hero point spend and heroic recovery', () => {
@@ -78,6 +79,44 @@ describe('Spellcasting Resources & Hero Points', () => {
     assert.equal(rec.systemData.heroPoints.value, 0);
     assert.equal(rec.systemData.conditions.dying, undefined);
     assert.equal(rec.systemData.conditions.unconscious, true);
+  });
+});
+
+describe('Rest and daily preparation', () => {
+  it('heals Constitution times level and leaves temp HP and spell slots out of the write', () => {
+    const actor = {
+      level: 4, abilities: { con: { value: 2 } }, hp: { value: 6, max: 32, temp: 3 },
+      conditions: { doomed: 2, drained: 1, fatigued: true, wounded: 2 },
+      spellSlots: { 1: { value: 0, max: 3 } },
+    };
+    assert.deepEqual(restRecovery(actor, { worldTime: 0 }), {
+      systemData: {
+        hp: { value: 14 }, conditions: { doomed: 1, '-=drained': null, '-=fatigued': null },
+        restedAt: 0,
+      },
+      healed: 8,
+    });
+  });
+
+  it('uses the improved HP maximum after reducing Drained and applies fatigue for armor', () => {
+    const actor = {
+      level: 3, abilities: { con: { value: 0 } }, hp: { value: 24, max: 24 },
+      derived: { hpMaxWithoutDrained: 27 }, conditions: { drained: 1, wounded: 1 },
+    };
+    assert.deepEqual(restRecovery(actor, { sleepingInArmor: true }), {
+      systemData: {
+        hp: { value: 27 }, conditions: { '-=drained': null, '-=wounded': null, fatigued: true },
+      },
+      healed: 3,
+    });
+  });
+
+  it('blocks repeat benefits within the game day and blocks a dying or dead character', () => {
+    const actor = { level: 1, hp: { value: 5, max: 8 }, restedAt: 0 };
+    assert.deepEqual(restRecovery(actor, { worldTime: 86_399 }), { blocked: 'tooSoon' });
+    assert.equal(restRecovery(actor, { worldTime: 86_400 }).healed, 1);
+    assert.deepEqual(restRecovery({ ...actor, conditions: { dying: 1 } }), { blocked: 'dying' });
+    assert.deepEqual(restRecovery({ ...actor, dead: true }), { blocked: 'dying' });
   });
 });
 

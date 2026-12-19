@@ -74,10 +74,11 @@ jobs:
       - name: Build package zip
         env:
           NAME: ${{ steps.v.outputs.name }}
+          MANIFEST: ${{ steps.v.outputs.manifest }}
         run: |
-          zip -r "${NAME}.zip" . \
-            -x '.git/*' '.github/*' '.agents/*' '.dev/*' '.vite/*' 'node_modules/*' \
-               '.gitignore' '.gitattributes' '.planning/*' 'ignored/*' '*.zip' 'release-notes.md' 'release-manifest.json'
+          STAGING="${RUNNER_TEMP}/${NAME}-release"
+          node tools/stage-release.mjs "$MANIFEST" "$STAGING"
+          (cd "$STAGING" && zip -qr "${GITHUB_WORKSPACE}/${NAME}.zip" .)
 
       - name: Build release manifest (adds download URL + sha256)
         env:

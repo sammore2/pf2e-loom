@@ -290,12 +290,10 @@ export class Pf2ePartySheet extends LoomHandlebarsMixin(LoomActorSheet) {
 
     if (action === 'item-create') {
       const type = target?.dataset?.type || 'equipment';
-      await api.post('/items', {
-        worldId: window.Loom?.world?.id || this.document.worldId,
+      await api.post(`/actors/${this.document.id}/items`, {
         name: localize('pf2e.party.newItem', 'Novo Item do Grupo'),
         type,
         data: {},
-        actorId: this.document.id,
       });
       await this._reloadDocument();
       return;

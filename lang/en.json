@@ -108,7 +108,8 @@
       "formula": "Formula",
       "spell": "Spell",
       "npc": "Creature",
-      "hazard": "Hazard"
+      "hazard": "Hazard",
+      "effect": "Effect"
     },
     "sheets": {
       "name": "Name",
@@ -282,7 +283,12 @@
       "shieldHp": "Shield HP",
       "broken": "Broken",
       "intact": "Intact",
-      "restFull": "Full Rest (Recover HP & Reduce Wounded)",
+      "restFull": "Rest for 8 hours",
+      "restTitle": "Rest",
+      "restResult": "Rest completed. HP recovered: {healed}.",
+      "restError": "Could not save the rest. Check your connection and permission to edit this character.",
+      "restTooSoon": "A character can benefit from rest once per 24 hours of game time.",
+      "restDying": "A dying or dead character cannot rest.",
       "addFormula": "Add Formula",
       "addStrike": "Add Strike",
       "noShield": "No Shield Equipped",
@@ -316,6 +322,9 @@
       "maxHp": "Max HP",
       "tempHp": "Temporary HP",
       "deity": "Deity",
+      "quickCombat": "Quick Combat",
+      "detailsAndTraits": "Details & Traits",
+      "builderShort": "Builder",
       "age": "AGE",
       "ethnicity": "ETHNICITY",
       "nationality": "NATIONALITY",
@@ -437,7 +446,41 @@
       "newReaction": "New Reaction",
       "newFreeAction": "New Free Action",
       "requirements": "Requirements",
-      "trigger": "Trigger"
+      "trigger": "Trigger",
+      "use": "Use",
+      "addToSheet": "Add to sheet",
+      "applyEffect": "Apply",
+      "effectMissing": "Could not load this from the compendium.",
+      "alreadyOnSheet": "{name} is already on the sheet.",
+      "addedToSheet": "{name} added to {actor}.",
+      "addFailed": "No permission to change {actor}.",
+      "unlinkedTarget": "{name} is not linked to a sheet, so it cannot hold effects."
+    },
+    "eidolon": {
+      "chooseType": "Choose your eidolon",
+      "pick": "Choose",
+      "chooseBuild": "Choose its attributes",
+      "created": "{name} created and linked to {summoner}.",
+      "failed": "Could not create or open the sheet. Creating it needs permission to create actors: ask the GM."
+    },
+    "classActions": {
+      "critSuccess": "Critical Success",
+      "success": "Success",
+      "failure": "Failure",
+      "personalAntithesis": "Personal Antithesis",
+      "panache": "Panache"
+    },
+    "companion": {
+      "sheet": "Sheet",
+      "openSheet": "Open the linked sheet, creating it the first time",
+      "chooseKind": "Choose the companion of {feat}",
+      "which": "Which companion?",
+      "grows": "Your companion has grown",
+      "choosePath": "Which kind of companion does it become?",
+      "nimble": "Nimble",
+      "savage": "Savage",
+      "indomitable": "Indomitable",
+      "chooseSpec": "Choose a specialization"
     },
     "exploration": {
       "none": "— None —",
@@ -458,6 +501,7 @@
       "equipment": "Equipment",
       "spell": "Spells",
       "feat": "Feats",
+      "background": "Backgrounds",
       "bestiary": "Bestiary",
       "hazard": "Hazards",
       "noResults": "No results found for current filters.",
@@ -561,7 +605,9 @@
       "actionMany": "actions",
       "reaction": "reaction",
       "quickened": "quickened",
-      "stunned": "stunned"
+      "stunned": "stunned",
+      "chooseActions": "How many actions do you spend?",
+      "overBudget": "{name} has no actions left for this."
     },
     "speeds": {
       "land": "Land (m/ft)",
@@ -595,8 +641,9 @@
       "refocusSuccess": "Refocused! Restored {restored} Focus Point.",
       "refocusFull": "Focus points are already full.",
       "dailyPrep": "Daily Prep",
-      "dailyPrepTitle": "Complete Daily Preparation (restores HP, slots, focus, min 1 Hero Point)",
-      "dailyPrepSuccess": "Daily preparation completed. HP, spell slots, and focus restored.",
+      "dailyPrepTitle": "Restore spell slots and Focus Points after resting",
+      "dailyPrepSuccess": "Daily preparation completed. Spell slots and Focus Points restored.",
+      "dailyPrepNeedsRest": "Complete a new rest before making daily preparations.",
       "spendHeroPoint": "Hero Point",
       "spendHeroPointSuccess": "Spent 1 Hero Point for a reroll ({remaining} remaining).",
       "heroicRecovery": "Heroic Recovery",
@@ -637,7 +684,8 @@
       "unprepareSlot": "Clear Slot",
       "toggleExpended": "Toggle Expended",
       "preparedSlots": "Prepared Slots",
-      "spellbook": "Spellbook"
+      "spellbook": "Spellbook",
+      "prepareFirst": "Prepare {name} in a free slot first."
     },
     "items": {
       "price": "Price"
@@ -651,6 +699,10 @@
       "stepAttributes": "Attributes",
       "stepSkills": "Skills",
       "stepFeat": "Feat",
+      "stepSpells": "Spells",
+      "selectSpells": "Select Starting Spells",
+      "cantrips": "Cantrips",
+      "rank1Spells": "1st-Rank Spells",
       "next": "Next",
       "back": "Back",
       "finish": "Finish Creation",
@@ -663,6 +715,32 @@
       "selectSkills": "Select Trained Skills",
       "selectFeat": "Select 1st Level Feat (Optional)",
       "loreName": "Background Lore (e.g. Sailing Lore)",
+      "backgroundBoost": "Background attribute boost {index}",
+      "backgroundSkill": "Background skill",
+      "backgroundLore": "Background Lore",
+      "backgroundOptions": "Background benefits",
+      "backgroundBonus": "+1 from background",
+      "gmBoost": "Attribute boost chosen by the GM",
+      "divineBoost": "Attribute boost granted by your deity",
+      "blessing": "Divine blessing",
+      "guidance": "Guidance",
+      "gmBlessing": "Blessing agreed with the GM",
+      "backgroundChoicesMissing": "Complete the background choices before creating the character.",
+      "ancestryRequired": "Choose the character's ancestry.",
+      "classRequired": "Choose the character's class.",
+      "attributeChoicesMissing": "Complete the ancestry and class choices and place the four free boosts in different attributes.",
+      "skillChoicesMissing": "Choose the indicated number of additional skills.",
+      "alternateAncestry": "Use two free ancestry boosts and no flaw",
+      "ancestryBoost": "Ancestry boost",
+      "ancestryFlaw": "Ancestry flaw",
+      "classKey": "Class key attribute",
+      "classSkill": "Class skill training",
+      "freeBoosts": "Free boosts in different attributes",
+      "additionalSkills": "Additional skills",
+      "grantedSkill": "Training granted during creation",
+      "backgroundLoadError": "Could not load the selected background or one of its grants. Try again.",
+      "creationError": "Could not finish creating the character. Check your connection and try again.",
+      "chooseOption": "Select an option",
       "boosts": "boosts",
       "boostsRemaining": "Boosts remaining"
     },
@@ -744,7 +822,8 @@
       "itemConsumed": "{name} was consumed.",
       "basicSaveDamage": "Basic save: ×{mult} damage",
       "noSaveTarget": "Target a token to roll its saving throw.",
-      "rollSave": "Roll {stat} Save (DC {dc})"
+      "rollSave": "Roll {stat} Save (DC {dc})",
+      "rollHealing": "Healing"
     },
     "toggles": {
       "title": "Tactical Toggles",

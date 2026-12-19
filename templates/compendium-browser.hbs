@@ -27,6 +27,9 @@
       <button type="button" class="pf2e-tab-btn{{#if (eq activeTab "feat")}} active{{/if}}" data-action="tab" data-tab="feat">
         <i class="fa-solid fa-award"></i> {{localize "pf2e.browser.feat"}} ({{counts.feat}})
       </button>
+      <button type="button" class="pf2e-tab-btn{{#if (eq activeTab "background")}} active{{/if}}" data-action="tab" data-tab="background">
+        <i class="fa-solid fa-book-open"></i> {{localize "pf2e.browser.background"}} ({{counts.background}})
+      </button>
       <button type="button" class="pf2e-tab-btn{{#if (eq activeTab "bestiary")}} active{{/if}}" data-action="tab" data-tab="bestiary">
         <i class="fa-solid fa-dragon"></i> {{localize "pf2e.browser.bestiary"}} ({{counts.bestiary}})
       </button>

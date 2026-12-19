@@ -1,78 +1,198 @@
 {{!-- PF2E — Character Sheet: Practical Tabletop Remaster UX with Persistent Survival Rail --}}
 <div class="pf2e-panel tat-hud pf2e-remaster-sheet">
 
+  {{!-- ═════ FULL-WIDTH HERO BANNER: PORTRAIT, IDENTITY, HERO POINTS, LEVEL & XP ═════ --}}
+  <header class="tat-head pf2e-hero-banner">
+    <button type="button" class="tat-portrait-frame pf2e-hero-portrait" data-action="pick-portrait" title="{{localize "pf2e.sheets.portrait"}}">
+      <img src="{{avatarUrl}}" alt="{{name}}" onerror="this.src='/marketplace/rulesets/pf2e/assets/images/default-avatar.svg'" />
+    </button>
+
+    <div class="tat-id">
+      <input class="tat-in tat-name" type="text" name="name" value="{{name}}" placeholder="{{localize "pf2e.sheets.name"}}" />
+      <div class="tat-id-badges-line">
+        {{#if identity.ancestry}}
+        <button type="button" class="tat-id-badge" data-action="item-open" data-id="{{identity.ancestry.id}}" title="{{localize "pf2e.itemTypes.ancestry"}}">{{identity.ancestry.name}}</button>
+        {{/if}}
+        {{#if identity.heritage}}
+        <button type="button" class="tat-id-badge" data-action="item-open" data-id="{{identity.heritage.id}}" title="{{localize "pf2e.itemTypes.heritage"}}">{{identity.heritage.name}}</button>
+        {{/if}}
+        {{#if identity.class}}
+        <button type="button" class="tat-id-badge tat-id-badge-class" data-action="item-open" data-id="{{identity.class.id}}" title="{{localize "pf2e.itemTypes.class"}}">{{identity.class.name}} {{level}}</button>
+        {{/if}}
+        {{#if identity.background}}
+        <button type="button" class="tat-id-badge" data-action="item-open" data-id="{{identity.background.id}}" title="{{localize "pf2e.itemTypes.background"}}">{{identity.background.name}}</button>
+        {{/if}}
+        <button type="button" class="tat-id-badge tat-sanct-badge{{#if identity.isHoly}} is-holy{{else if identity.isUnholy}} is-unholy{{else}} is-none{{/if}}" data-action="toggle-sanctification" title="{{localize "pf2e.sheets.sanctification"}}: {{#if identity.isHoly}}{{localize "pf2e.sheets.holy"}}{{else if identity.isUnholy}}{{localize "pf2e.sheets.unholy"}}{{else}}{{localize "pf2e.sheets.neither"}}{{/if}} ({{localize "pf2e.sheets.clickToToggle"}})">
+          {{#if identity.isHoly}}
+          <i class="fa-solid fa-sun"></i> {{localize "pf2e.sheets.holy"}}
+          {{else if identity.isUnholy}}
+          <i class="fa-solid fa-moon"></i> {{localize "pf2e.sheets.unholy"}}
+          {{else}}
+          <i class="fa-regular fa-circle"></i> {{localize "pf2e.sheets.sanctification"}}
+          {{/if}}
+        </button>
+      </div>
+      <div class="tat-hero-header" title="{{localize "pf2e.sheets.hero"}}">
+        <span class="tat-hero-lbl">{{localize "pf2e.sheets.hero"}}</span>
+        <div class="tat-hero-shields">
+          {{#each heroDots}}
+          <button type="button" class="tat-hero-shield{{#if filled}} on{{/if}}" data-action="set-hero" data-value="{{n}}" title="{{localize "pf2e.sheets.hero"}} {{n}}">
+            <svg viewBox="0 0 24 28" class="pf2e-hero-svg" aria-hidden="true">
+              <path d="M12 2L3 5.5v7.8c0 5.9 3.8 11.1 9 12.7 5.2-1.6 9-6.8 9-12.7V5.5L12 2z" />
+            </svg>
+          </button>
+          {{/each}}
+        </div>
+        <button type="button" class="tat-btn-xs pf2e-spend-hero-btn" data-action="spend-hero-point" title="{{localize "pf2e.spellcasting.spendHeroPoint"}}">
+          <i class="fa-solid fa-star"></i> {{localize "pf2e.spellcasting.spendHeroPoint"}}
+        </button>
+      </div>
+    </div>
+
+    <div class="tat-head-right">
+      <div class="tat-level-badge pf2e-heraldic-level" title="{{localize "pf2e.sheets.level"}}">
+        <svg class="pf2e-lvl-shield-bg" viewBox="0 0 80 56" aria-hidden="true">
+          <defs>
+            <linearGradient id="pf2eGoldRim" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#f7df9d" />
+              <stop offset="50%" stop-color="#d4a74e" />
+              <stop offset="100%" stop-color="#9e7128" />
+            </linearGradient>
+            <linearGradient id="pf2eShieldBody" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#68181a" />
+              <stop offset="100%" stop-color="#38090b" />
+            </linearGradient>
+          </defs>
+          <path d="M40 3 L66 10 L64 28 C64 40 53 49 40 53 C27 49 16 40 16 28 L14 10 Z" fill="url(#pf2eShieldBody)" stroke="url(#pf2eGoldRim)" stroke-width="2.4" stroke-linejoin="round" />
+          <path d="M40 6.5 L62.5 12.5 L60.8 28 C60.8 38 51 46 40 49.5 C29 46 19.2 38 19.2 28 L17.5 12.5 Z" fill="none" stroke="#ffe9ad" stroke-width="0.9" opacity="0.45" />
+        </svg>
+        <span class="lvl-lbl">{{localize "pf2e.sheets.level"}}</span>
+        <input class="tat-in lvl-in" type="number" name="sd:level" value="{{level}}" min="1" max="20" />
+      </div>
+      <div class="tat-xp-col">
+        <div class="tat-xp{{#if xp.ready}} is-ready{{/if}}" title="{{localize "pf2e.sheets.xpHint"}}">
+          <span class="tat-xp-read">EXP <input class="tat-in tat-in-sm" type="number" name="sd:xp.value" value="{{xp.value}}" /> / {{xp.next}}</span>
+          <div class="tat-xp-bar"><span style="width: {{xp.pct}}%"></span></div>
+        </div>
+        <div class="pf2e-hero-actions-row">
+          <button type="button" class="tat-btn-xs tat-levelup-btn{{#if xp.ready}} tat-btn-warning{{/if}}" data-action="level-up" title="{{localize "pf2e.levelup.title"}}">
+            <i class="fa-solid fa-arrow-up"></i> {{localize "pf2e.levelup.button"}}
+          </button>
+          <button type="button" class="tat-btn-xs tat-builder-launch-btn" data-action="open-character-builder" title="{{localize "pf2e.builder.title"}}">
+            <i class="fa-solid fa-wand-magic-sparkles"></i> {{localize "pf2e.sheets.builderShort"}}
+          </button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  {{!-- ═════ EDITORIAL TAB BAR ═════ --}}
+  <nav class="tat-tabs pf2e-editorial-tabs">
+    <span class="tat-active-tab-title" aria-hidden="true">{{currentTabLabel}}</span>
+    <div class="tat-tab-icons">
+      <button type="button" class="pf2e-tab-btn" data-action="tab" data-tab="overview" title="{{localize "pf2e.sheets.tabs.overview"}}">
+        <span>{{localize "pf2e.sheets.tabs.overview"}}</span>
+      </button>
+      <button type="button" class="pf2e-tab-btn" data-action="tab" data-tab="actions" title="{{localize "pf2e.sheets.tabs.actions"}}">
+        <span>{{localize "pf2e.sheets.tabs.actions"}}</span>
+      </button>
+      <button type="button" class="pf2e-tab-btn" data-action="tab" data-tab="combat" title="{{localize "pf2e.sheets.tabs.combat"}}">
+        <span>{{localize "pf2e.sheets.tabs.combat"}}</span>
+      </button>
+      <button type="button" class="pf2e-tab-btn" data-action="tab" data-tab="skills" title="{{localize "pf2e.sheets.tabs.skills"}}">
+        <span>{{localize "pf2e.sheets.tabs.skills"}}</span>
+      </button>
+      <button type="button" class="pf2e-tab-btn" data-action="tab" data-tab="spells" title="{{localize "pf2e.sheets.tabs.spells"}}">
+        <span>{{localize "pf2e.sheets.tabs.spells"}}</span>
+      </button>
+      <button type="button" class="pf2e-tab-btn" data-action="tab" data-tab="crafting" title="{{localize "pf2e.sheets.tabs.crafting"}}">
+        <span>{{localize "pf2e.sheets.tabs.crafting"}}</span>
+      </button>
+      <button type="button" class="pf2e-tab-btn" data-action="tab" data-tab="feats" title="{{localize "pf2e.sheets.tabs.feats"}}">
+        <span>{{localize "pf2e.sheets.tabs.feats"}}</span>
+      </button>
+      <button type="button" class="pf2e-tab-btn" data-action="tab" data-tab="inventory" title="{{localize "pf2e.sheets.tabs.inventory"}}">
+        <span>{{localize "pf2e.sheets.tabs.inventory"}}</span>
+      </button>
+      <button type="button" class="pf2e-tab-btn" data-action="tab" data-tab="notes" title="{{localize "pf2e.sheets.tabs.notes"}}">
+        <span>{{localize "pf2e.sheets.tabs.notes"}}</span>
+      </button>
+      <button type="button" class="pf2e-tab-btn" data-action="tab" data-tab="effects" title="{{localize "pf2e.sheets.tabs.effects"}}">
+        <span>{{localize "pf2e.sheets.tabs.effects"}}</span>
+      </button>
+      <button type="button" class="pf2e-tab-btn pf2e-browser-launch-btn" data-action="open-compendium" title="{{localize "pf2e.sheets.compendiumBrowser"}}">
+        <i class="fa-solid fa-book"></i>
+      </button>
+    </div>
+  </nav>
+
   {{!-- ═════ PERSISTENT LEFT TACTICAL SURVIVAL RAIL ═════ --}}
   <aside class="tat-rail">
 
-    {{!-- 0. Heraldic Ruleset Cartouche --}}
-    <div class="tat-rail-logo-banner">
-      <img class="tat-rail-logo-img" src="/marketplace/rulesets/pf2e/assets/images/pf2e-logo.png?v=2" alt="Pathfinder 2e" />
-    </div>
-
-    {{!-- 1. Hit Points, Dying & Wounded Tracks, Rest Button --}}
+    {{!-- 1. Hit Points, Dying & Wounded Tracks, Rest Button (Compact Mockup Layout) --}}
     <section class="tat-block tat-hp-card{{#if hp.low}} is-low{{/if}}">
-      <div class="tat-label tat-label-row">
+      <h3 class="tat-label pf2e-rail-ornament-title">
         <span>{{localize "pf2e.sheets.hp"}}</span>
         <button type="button" class="tat-rest-btn" data-action="rest-recovery" title="{{localize "pf2e.sheets.restFull"}}">
           <i class="fa-solid fa-bed"></i>
         </button>
-      </div>
+      </h3>
 
-      <div class="tat-hp-3col">
-        <div class="hp-stat-cell hp-stat-temp">
-          <span class="hp-stat-lbl">{{localize "pf2e.sheets.temp"}}</span>
-          <input class="tat-in tat-in-sm hp-stat-in" type="number" name="sd:hp.temp" value="{{hp.temp}}" title="{{localize "pf2e.sheets.tempHp"}}" />
-        </div>
-        <div class="hp-stat-cell hp-stat-cur">
-          <span class="hp-stat-lbl">{{localize "pf2e.sheets.current"}}</span>
+      <div class="tat-hp-3col pf2e-hp-compact-top">
+        <div class="pf2e-hp-main-pair">
           <input class="tat-in tat-hp-cur hp-stat-in" type="number" name="sd:hp.value" value="{{hp.value}}" title="{{localize "pf2e.sheets.currentHp"}}" />
+          <span class="pf2e-hp-slash">/</span>
+          <input class="tat-in tat-in-sm hp-stat-in pf2e-hp-max-in" type="number" name="sd:hp.max" value="{{hp.max}}" title="{{localize "pf2e.sheets.maxHp"}}" />
+          <span class="pf2e-hp-unit">{{localize "pf2e.sheets.hp"}}</span>
         </div>
-        <div class="hp-stat-cell hp-stat-max">
-          <span class="hp-stat-lbl">{{localize "pf2e.sheets.max"}}</span>
-          <input class="tat-in tat-in-sm hp-stat-in" type="number" name="sd:hp.max" value="{{hp.max}}" title="{{localize "pf2e.sheets.maxHp"}}" />
-        </div>
+        <label class="pf2e-hp-temp-pill" title="{{localize "pf2e.sheets.tempHp"}}">
+          <span>{{localize "pf2e.sheets.temp"}}</span>
+          <input class="tat-in tat-in-sm hp-stat-in" type="number" name="sd:hp.temp" value="{{hp.temp}}" />
+        </label>
       </div>
       <div class="tat-hp-bar" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{hp.pct}}">
         <div class="tat-hp-fill" style="width: {{hp.pct}}%"></div>
       </div>
 
-      {{!-- Dying & Wounded Pip Tracks --}}
-      <div class="pf2e-vital-tracks">
-        <div class="pf2e-vital-track" title="{{localize "pf2e.sheets.dyingHint"}}">
-          <span class="track-lbl">{{localize "pf2e.conditions.dying"}}</span>
-          <div class="track-pips">
-            {{#each dyingDots}}
-            <button type="button" class="vital-pip{{#if filled}} on is-dying{{/if}}" data-action="set-dying" data-value="{{n}}" title="Dying {{n}}">●</button>
-            {{/each}}
+      {{!-- Dying & Wounded + Damage/Heal side by side --}}
+      <div class="pf2e-hp-bottom-split">
+        <div class="pf2e-vital-tracks">
+          <div class="pf2e-vital-track" title="{{localize "pf2e.sheets.dyingHint"}}">
+            <span class="track-lbl">{{localize "pf2e.conditions.dying"}}</span>
+            <div class="track-pips">
+              {{#each dyingDots}}
+              <button type="button" class="vital-pip{{#if filled}} on is-dying{{/if}}" data-action="set-dying" data-value="{{n}}" title="Dying {{n}}">●</button>
+              {{/each}}
+            </div>
+          </div>
+          <div class="pf2e-vital-track" title="{{localize "pf2e.sheets.woundedHint"}}">
+            <span class="track-lbl">{{localize "pf2e.conditions.wounded"}}</span>
+            <div class="track-pips">
+              {{#each woundedDots}}
+              <button type="button" class="vital-pip{{#if filled}} on is-wounded{{/if}}" data-action="set-wounded" data-value="{{n}}" title="Wounded {{n}}">●</button>
+              {{/each}}
+            </div>
           </div>
         </div>
-        <div class="pf2e-vital-track" title="{{localize "pf2e.sheets.woundedHint"}}">
-          <span class="track-lbl">{{localize "pf2e.conditions.wounded"}}</span>
-          <div class="track-pips">
-            {{#each woundedDots}}
-            <button type="button" class="vital-pip{{#if filled}} on is-wounded{{/if}}" data-action="set-wounded" data-value="{{n}}" title="Wounded {{n}}">●</button>
-            {{/each}}
-          </div>
+        <div class="pf2e-hp-actions">
+          <button type="button" class="tat-btn-xs" data-action="apply-damage" title="{{localize "pf2e.combatTools.damageTitle"}}">
+            {{localize "pf2e.combatTools.damage"}}
+          </button>
+          <button type="button" class="tat-btn-xs" data-action="apply-healing" title="{{localize "pf2e.combatTools.healTitle"}}">
+            {{localize "pf2e.combatTools.heal"}}
+          </button>
         </div>
       </div>
-
-      {{!-- Quick HP Actions: Damage, Heal, Recovery --}}
-      <div class="pf2e-hp-actions">
-        <button type="button" class="tat-btn-xs" data-action="apply-damage" title="{{localize "pf2e.combatTools.damageTitle"}}">
-          <i class="fa-solid fa-burst"></i> {{localize "pf2e.combatTools.damage"}}
-        </button>
-        <button type="button" class="tat-btn-xs" data-action="apply-healing" title="{{localize "pf2e.combatTools.healTitle"}}">
-          <i class="fa-solid fa-heart-pulse"></i> {{localize "pf2e.combatTools.heal"}}
-        </button>
-        {{#if isDying}}
+      {{#if isDying}}
+      <div class="pf2e-hp-dying-actions">
         <button type="button" class="tat-btn-xs tat-btn-danger" data-action="recovery-check" title="{{localize "pf2e.combatTools.recovery"}}">
           <i class="fa-solid fa-skull"></i> {{localize "pf2e.combatTools.recovery"}}
         </button>
         <button type="button" class="tat-btn-xs tat-btn-warning" data-action="heroic-recovery" title="{{localize "pf2e.spellcasting.heroicRecovery"}}">
           <i class="fa-solid fa-shield-heart"></i> {{localize "pf2e.spellcasting.heroicRecovery"}}
         </button>
-        {{/if}}
       </div>
+      {{/if}}
     </section>
 
     {{!-- 2. Armor Class Heraldic Shield & Physical Shield --}}
@@ -82,7 +202,11 @@
         <button type="button" class="tat-rail-tag-btn" data-action="roll-check" title="{{localize "pf2e.sheets.modifiers"}}">Mod</button>
       </div>
       <div class="tat-ac-crest-wrap">
-        <div class="tat-blue-shield rank-{{acTile.rank}}">
+        <div class="tat-blue-shield pf2e-heraldic-ac rank-{{acTile.rank}}">
+          <svg class="pf2e-ac-shield-bg" viewBox="0 0 64 72" aria-hidden="true">
+            <path d="M32 3 L58 11 V34 C58 50 46 62 32 68 C18 62 6 50 6 34 V11 Z" fill="#470e10" stroke="#d4a74e" stroke-width="2.2" />
+            <path d="M32 7 L54 14 V34 C54 47 43 58 32 63 C21 58 10 47 10 34 V14 Z" fill="none" stroke="#ffe196" stroke-width="0.9" opacity="0.4" />
+          </svg>
           <button type="button" class="tat-shield-seal-btn" data-action="cycle-defense-rank" data-path="armor.rank" title="{{acTile.rankLabel}} — {{localize "pf2e.sheets.cycleRank"}}">
             {{acTile.rank}}
           </button>
@@ -103,49 +227,33 @@
       </div>
     </section>
 
-    {{!-- 3. Perception & Initiative Dock --}}
+    {{!-- 3. Compact Perception & Initiative Rows --}}
     <section class="tat-block pf2e-rail-stats-card">
-      {{!-- Perception Row --}}
-      <div class="pf2e-rail-stat-section">
-        <div class="stat-sec-head">
-          <span class="tat-label">{{localize "pf2e.defenses.perception"}}</span>
-        </div>
-        <div class="stat-sec-row">
-          <button type="button" class="stat-roll-badge tat-roll" data-action="roll-perception" title="{{localize "pf2e.defenses.perception"}} — {{localize "pf2e.sheets.roll"}}">
-            <i class="fa-solid fa-dice-d20"></i>
-            <b class="stat-roll-val">{{perc}}</b>
-          </button>
-          <button type="button" class="stat-rank-tag tat-seal-pill" data-action="cycle-defense-rank" data-path="perception.rank" title="{{perceptionTile.rankLabel}} — {{localize "pf2e.sheets.cycleRank"}}">
-            {{perceptionTile.shortRankLabel}}
-          </button>
-        </div>
-        <div class="senses-pill-group" data-action="edit-senses" title="{{localize "pf2e.sheets.editSenses"}}">
-          <span class="senses-tag-lbl"><i class="fa-solid fa-eye"></i> {{localize "pf2e.sheets.sensesLabel"}}:</span>
-          <span class="senses-tag-list">{{#each senses}}{{this}}{{#unless @last}}, {{/unless}}{{/each}}</span>
-          <i class="fa-solid fa-pen-to-square"></i>
-        </div>
+      <div class="pf2e-perc-init-row">
+        <span class="pf2e-stat-row-lbl">{{localize "pf2e.defenses.perception"}}</span>
+        <button type="button" class="pf2e-mini-rank-pill" data-action="cycle-defense-rank" data-path="perception.rank" title="{{perceptionTile.rankLabel}} — {{localize "pf2e.sheets.cycleRank"}}">
+          {{perceptionTile.shortRankLabel}}
+        </button>
+        <button type="button" class="stat-roll-badge tat-roll" data-action="roll-perception" title="{{localize "pf2e.defenses.perception"}} — {{localize "pf2e.sheets.roll"}}">
+          <i class="fa-solid fa-dice-d20"></i>
+          <b class="stat-roll-val">{{perc}}</b>
+        </button>
       </div>
-
-      {{!-- Initiative Row --}}
-      <div class="pf2e-rail-stat-section">
-        <div class="stat-sec-head">
-          <span class="tat-label">{{localize "pf2e.sheets.initiative"}}</span>
-        </div>
-        <div class="stat-sec-row">
-          <button type="button" class="stat-roll-badge tat-roll init-badge" data-action="roll-initiative" title="{{localize "pf2e.sheets.initiative"}} — {{localize "pf2e.sheets.roll"}}">
-            <i class="fa-solid fa-dice-d20"></i>
-            <b class="stat-roll-val">{{initiativeTotal}}</b>
-          </button>
-          <select class="init-skill-select" name="sd:initiative.skill" title="{{localize "pf2e.sheets.initiativeSkill"}}">
-            {{#each initiativeSkills}}
-            <option value="{{key}}"{{#if selected}} selected{{/if}}>{{label}}</option>
-            {{/each}}
-          </select>
-        </div>
+      <div class="pf2e-perc-init-row">
+        <span class="pf2e-stat-row-lbl">{{localize "pf2e.sheets.initiative"}}</span>
+        <select class="init-skill-select" name="sd:initiative.skill" title="{{localize "pf2e.sheets.initiativeSkill"}}">
+          {{#each initiativeSkills}}
+          <option value="{{key}}"{{#if selected}} selected{{/if}}>{{label}}</option>
+          {{/each}}
+        </select>
+        <button type="button" class="stat-roll-badge tat-roll init-badge" data-action="roll-initiative" title="{{localize "pf2e.sheets.initiative"}} — {{localize "pf2e.sheets.roll"}}">
+          <i class="fa-solid fa-dice-d20"></i>
+          <b class="stat-roll-val">{{initiativeTotal}}</b>
+        </button>
       </div>
     </section>
 
-    {{!-- 4. Saving Throws Triad: Fortitude, Reflex, Will (3-Column Tablet) --}}
+    {{!-- 4. Saving Throws Triad: Fortitude, Reflex, Will --}}
     <section class="tat-block tat-saves-card">
       <div class="tat-row-header">
         <h3 class="tat-label">{{localize "pf2e.sheets.saves"}}</h3>
@@ -154,11 +262,10 @@
         {{#each saveTiles}}
         <div class="tat-save-col rank-{{rank}}">
           <span class="save-col-name">{{localize shortKey}}</span>
-          <button type="button" class="tat-seal-pill" data-action="cycle-defense-rank" data-path="{{path}}" title="{{rankLabel}} — {{localize "pf2e.sheets.cycleRank"}}">{{rankLetter}}</button>
           <button type="button" class="tat-save-badge-btn tat-roll" data-action="roll-save" data-key="{{key}}" title="{{localize labelKey}} — {{localize "pf2e.sheets.roll"}}">
-            <i class="fa-solid fa-dice-d20"></i>
             <b class="save-val">{{value}}</b>
           </button>
+          <button type="button" class="tat-seal-pill" data-action="cycle-defense-rank" data-path="{{path}}" title="{{rankLabel}} — {{localize "pf2e.sheets.cycleRank"}}">{{rankLetter}}</button>
         </div>
         {{/each}}
       </div>
@@ -221,65 +328,6 @@
   {{!-- ═════ RIGHT MAIN CONTENT AREA ═════ --}}
   <div class="tat-main">
 
-    {{!-- Top Header: Identity, Level Crest, XP Track, Hero Points --}}
-    <header class="tat-head">
-      <div class="tat-id">
-        <input class="tat-in tat-name" type="text" name="name" value="{{name}}" placeholder="{{localize "pf2e.sheets.name"}}" />
-        <div class="tat-id-badges-line">
-          {{#if identity.ancestry}}
-          <button type="button" class="tat-id-badge" data-action="item-open" data-id="{{identity.ancestry.id}}" title="{{localize "pf2e.itemTypes.ancestry"}}">{{identity.ancestry.name}}</button>
-          {{/if}}
-          {{#if identity.heritage}}
-          <button type="button" class="tat-id-badge" data-action="item-open" data-id="{{identity.heritage.id}}" title="{{localize "pf2e.itemTypes.heritage"}}">{{identity.heritage.name}}</button>
-          {{/if}}
-          {{#if identity.class}}
-          <button type="button" class="tat-id-badge tat-id-badge-class" data-action="item-open" data-id="{{identity.class.id}}" title="{{localize "pf2e.itemTypes.class"}}">{{identity.class.name}} {{level}}</button>
-          {{/if}}
-          {{#if identity.background}}
-          <button type="button" class="tat-id-badge" data-action="item-open" data-id="{{identity.background.id}}" title="{{localize "pf2e.itemTypes.background"}}">{{identity.background.name}}</button>
-          {{/if}}
-          <button type="button" class="tat-id-badge tat-sanct-badge{{#if identity.isHoly}} is-holy{{else if identity.isUnholy}} is-unholy{{else}} is-none{{/if}}" data-action="toggle-sanctification" title="{{localize "pf2e.sheets.sanctification"}}: {{#if identity.isHoly}}{{localize "pf2e.sheets.holy"}}{{else if identity.isUnholy}}{{localize "pf2e.sheets.unholy"}}{{else}}{{localize "pf2e.sheets.neither"}}{{/if}} ({{localize "pf2e.sheets.clickToToggle"}})">
-            {{#if identity.isHoly}}
-            <i class="fa-solid fa-sun"></i> {{localize "pf2e.sheets.holy"}}
-            {{else if identity.isUnholy}}
-            <i class="fa-solid fa-moon"></i> {{localize "pf2e.sheets.unholy"}}
-            {{else}}
-            <i class="fa-regular fa-circle"></i> {{localize "pf2e.sheets.sanctification"}}
-            {{/if}}
-          </button>
-        </div>
-        <div class="tat-hero-header" title="{{localize "pf2e.sheets.hero"}}">
-          <span class="tat-hero-lbl">{{localize "pf2e.sheets.hero"}}</span>
-          <div class="tat-hero-shields">
-            {{#each heroDots}}
-            <button type="button" class="tat-hero-shield{{#if filled}} on{{/if}}" data-action="set-hero" data-value="{{n}}" title="{{localize "pf2e.sheets.hero"}} {{n}}">
-              <i class="fa-solid fa-shield"></i>
-            </button>
-            {{/each}}
-          </div>
-          <button type="button" class="tat-btn-xs pf2e-spend-hero-btn" data-action="spend-hero-point" title="{{localize "pf2e.spellcasting.spendHeroPoint"}}">
-            <i class="fa-solid fa-star"></i> {{localize "pf2e.spellcasting.spendHeroPoint"}}
-          </button>
-        </div>
-      </div>
-
-      <div class="tat-head-right">
-        <div class="tat-level-badge" title="{{localize "pf2e.sheets.level"}}">
-          <span class="lvl-lbl">{{localize "pf2e.sheets.level"}}</span>
-          <input class="tat-in lvl-in" type="number" name="sd:level" value="{{level}}" min="1" max="20" />
-        </div>
-        <div class="tat-xp-col">
-          <div class="tat-xp{{#if xp.ready}} is-ready{{/if}}" title="{{localize "pf2e.sheets.xpHint"}}">
-            <div class="tat-xp-bar"><span style="width: {{xp.pct}}%"></span></div>
-            <span class="tat-xp-read"><input class="tat-in tat-in-sm" type="number" name="sd:xp.value" value="{{xp.value}}" /> / {{xp.next}}</span>
-          </div>
-          <button type="button" class="tat-btn-xs tat-levelup-btn{{#if xp.ready}} tat-btn-warning{{/if}}" data-action="level-up" title="{{localize "pf2e.levelup.title"}}">
-            <i class="fa-solid fa-arrow-up"></i> {{localize "pf2e.levelup.button"}}
-          </button>
-        </div>
-      </div>
-    </header>
-
     {{!-- Fixed Attribute Modifiers Ribbon (Remaster Primary Statistics) --}}
     <section class="tat-block tat-attributes-ribbon tat-fixed-attrs">
       <div class="pf2e-section-head">
@@ -298,220 +346,138 @@
           <div class="tat-ribbon-val-box">
             <input class="tat-in tat-attr-mod" type="text" name="sd:abilities.{{key}}.value" value="{{modFmt}}" title="{{localize labelKey}} {{localize "pf2e.sheets.modifier"}}" />
           </div>
+          <span class="tat-attr-fullname">{{localize labelKey}}</span>
         </div>
         {{/each}}
       </div>
     </section>
 
-    {{!-- Navy Tab Strip with Heraldic Circular Icons --}}
-    <nav class="tat-tabs">
-      <span class="tat-active-tab-title">{{currentTabLabel}}</span>
-      <div class="tat-tab-icons">
-        <button type="button" class="pf2e-tab-btn" data-action="tab" data-tab="overview" title="{{localize "pf2e.sheets.tabs.overview"}}">
-          <i class="fa-solid fa-id-card"></i>
-        </button>
-        <button type="button" class="pf2e-tab-btn" data-action="tab" data-tab="actions" title="{{localize "pf2e.sheets.tabs.actions"}}">
-          <i class="fa-solid fa-person-running"></i>
-        </button>
-        <button type="button" class="pf2e-tab-btn" data-action="tab" data-tab="combat" title="{{localize "pf2e.sheets.tabs.combat"}}">
-          <i class="fa-solid fa-shield-halved"></i>
-        </button>
-        <button type="button" class="pf2e-tab-btn" data-action="tab" data-tab="skills" title="{{localize "pf2e.sheets.tabs.skills"}}">
-          <i class="fa-solid fa-book-bookmark"></i>
-        </button>
-        <button type="button" class="pf2e-tab-btn" data-action="tab" data-tab="spells" title="{{localize "pf2e.sheets.tabs.spells"}}">
-          <i class="fa-solid fa-wand-magic-sparkles"></i>
-        </button>
-        <button type="button" class="pf2e-tab-btn" data-action="tab" data-tab="crafting" title="{{localize "pf2e.sheets.tabs.crafting"}}">
-          <i class="fa-solid fa-hammer"></i>
-        </button>
-        <button type="button" class="pf2e-tab-btn" data-action="tab" data-tab="feats" title="{{localize "pf2e.sheets.tabs.feats"}}">
-          <i class="fa-solid fa-award"></i>
-        </button>
-        <button type="button" class="pf2e-tab-btn" data-action="tab" data-tab="inventory" title="{{localize "pf2e.sheets.tabs.inventory"}}">
-          <i class="fa-solid fa-box-archive"></i>
-        </button>
-        <button type="button" class="pf2e-tab-btn" data-action="tab" data-tab="notes" title="{{localize "pf2e.sheets.tabs.notes"}}">
-          <i class="fa-solid fa-feather-pointed"></i>
-        </button>
-        <button type="button" class="pf2e-tab-btn" data-action="tab" data-tab="effects" title="{{localize "pf2e.sheets.tabs.effects"}}">
-          <i class="fa-solid fa-wand-magic-sparkles"></i>
-        </button>
-        <button type="button" class="pf2e-tab-btn pf2e-browser-launch-btn" data-action="open-compendium" title="{{localize "pf2e.sheets.compendiumBrowser"}}">
-          <i class="fa-solid fa-book"></i>
-        </button>
-      </div>
-    </nav>
-
     {{!-- Scrollable Tab Body Area (Rolagem apenas no bloco da aba ativa) --}}
     <div class="tat-tab-body">
 
-    {{!-- ═══ 1. OVERVIEW TAB (PERSONAGEM & DETALHES) ═══ --}}
+    {{!-- ═══ 1. OVERVIEW TAB (VISÃO GERAL — PLAY-FIRST SUMMARY) ═══ --}}
     <div class="tat-panel tat-overview-panel" data-tab-content="overview">
-      {{!-- Character Dossier Card: Identity Details & Demographics --}}
-      <section class="tat-block tat-profile-card">
-        <div class="profile-card-inner">
-          <button type="button" class="tat-portrait-frame" data-action="pick-portrait" title="{{localize "pf2e.sheets.portrait"}}">
-            <img src="{{avatarUrl}}" alt="{{name}}" onerror="this.src='/marketplace/rulesets/pf2e/assets/images/default-avatar.svg'" />
-          </button>
-          <div class="profile-details">
-            <div class="profile-traits-row">
-              <button type="button" class="tat-btn-xs tat-builder-launch-btn" data-action="open-character-builder" title="{{localize "pf2e.builder.title"}}">
-                <i class="fa-solid fa-wand-magic-sparkles"></i> {{localize "pf2e.builder.title"}}
-              </button>
-              {{#each traitsList}}
-              <span class="tat-trait-badge">{{this}}</span>
-              {{/each}}
-            </div>
-            <div class="profile-identity-grid">
-              <div class="identity-item">
-                <span class="id-lbl">{{localize "pf2e.itemTypes.ancestry"}}:</span>
-                {{#if identity.ancestry}}
-                <div class="tat-identity-pill-group">
-                  <button type="button" class="tat-pill-btn" data-action="item-open" data-id="{{identity.ancestry.id}}">{{identity.ancestry.name}}</button>
-                  <button type="button" class="tat-pill-del" data-action="item-delete" data-id="{{identity.ancestry.id}}" title="{{localize "pf2e.sheets.delete"}}"><i class="fa-solid fa-xmark"></i></button>
-                </div>
-                {{else}}
-                <button type="button" class="tat-pill-add" data-action="item-create" data-type="ancestry" title="{{localize "pf2e.sheets.add"}}">
-                  <i class="fa-solid fa-plus"></i> {{localize "pf2e.itemTypes.ancestry"}}
+
+      {{!-- 3-Column Quick Strip: Speeds, Senses, Languages --}}
+      <div class="pf2e-overview-trio">
+        <section class="tat-block pf2e-mini-card pf2e-speeds-section">
+          <div class="pf2e-section-head">
+            <h3 class="tat-label"><i class="fa-solid fa-person-walking"></i> {{localize "pf2e.sheets.speeds"}}</h3>
+          </div>
+          <div class="pf2e-mini-card-body pf2e-speeds-compact">
+            <span class="pf2e-speed-main"><strong>{{localize "pf2e.sheets.speedLand"}}</strong> {{speeds.land}}m <small>({{speeds.landFt}}ft)</small></span>
+            {{#if speeds.burrow}}<span class="pf2e-speed-extra">{{localize "pf2e.sheets.speedBurrow"}} {{speeds.burrow}}m</span>{{/if}}
+            {{#if speeds.climb}}<span class="pf2e-speed-extra">{{localize "pf2e.sheets.speedClimb"}} {{speeds.climb}}m</span>{{/if}}
+            {{#if speeds.fly}}<span class="pf2e-speed-extra">{{localize "pf2e.sheets.speedFly"}} {{speeds.fly}}m</span>{{/if}}
+            {{#if speeds.swim}}<span class="pf2e-speed-extra">{{localize "pf2e.sheets.speedSwim"}} {{speeds.swim}}m</span>{{/if}}
+          </div>
+        </section>
+
+        <section class="tat-block pf2e-mini-card pf2e-senses-overview">
+          <div class="pf2e-section-head">
+            <h3 class="tat-label"><i class="fa-solid fa-eye"></i> {{localize "pf2e.sheets.sensesLabel"}}</h3>
+            <button type="button" class="tat-icon-btn" data-action="edit-senses" title="{{localize "pf2e.sheets.editSenses"}}">
+              <i class="fa-solid fa-pen-to-square"></i>
+            </button>
+          </div>
+          <div class="pf2e-mini-card-body">
+            {{#each senses}}
+            <span class="pf2e-inline-val">{{this}}{{#unless @last}}, {{/unless}}</span>
+            {{else}}
+            <span class="tat-empty">—</span>
+            {{/each}}
+          </div>
+        </section>
+
+        <section class="tat-block pf2e-mini-card pf2e-languages-section">
+          <div class="pf2e-section-head">
+            <h3 class="tat-label"><i class="fa-solid fa-comments"></i> {{localize "pf2e.sheets.languages"}}</h3>
+            <button type="button" class="tat-icon-btn" data-action="edit-languages" title="{{localize "pf2e.sheets.editLanguages"}}">
+              <i class="fa-solid fa-pen-to-square"></i>
+            </button>
+          </div>
+          <div class="pf2e-mini-card-body pf2e-languages-pills">
+            {{#each languages}}
+            <span class="tat-tag tat-tag-lang">{{this}}</span>
+            {{else}}
+            <span class="tat-empty">{{localize "pf2e.sheets.noLanguages"}}</span>
+            {{/each}}
+          </div>
+        </section>
+      </div>
+
+      {{!-- 2-Column Bottom: Quick Combat & Details/Traits --}}
+      <div class="pf2e-overview-duo">
+        <section class="tat-block pf2e-quick-combat-card">
+          <div class="pf2e-section-head">
+            <h3 class="tat-label">{{localize "pf2e.sheets.quickCombat"}}</h3>
+          </div>
+          <div class="pf2e-quick-stats-line">
+            <span class="pf2e-quick-stat">
+              <span class="qs-lbl">{{localize "pf2e.sheets.short.classDC"}}</span>
+              <b class="class-dc-value">{{classDC}}</b>
+            </span>
+            <span class="pf2e-quick-stat focus-points-block">
+              <span class="qs-lbl">{{localize "pf2e.sheets.focus"}}</span>
+              <span class="focus-pips">
+                {{#each focusDots}}
+                <button type="button" class="tat-dot tat-dot-focus{{#if filled}} on{{/if}}" data-action="set-focus" data-value="{{n}}" title="{{localize "pf2e.sheets.focusPoint"}} {{n}}">
+                  <i class="fa-solid fa-diamond"></i>
                 </button>
-                {{/if}}
-              </div>
-              <div class="identity-item">
-                <span class="id-lbl">{{localize "pf2e.itemTypes.heritage"}}:</span>
-                {{#if identity.heritage}}
-                <div class="tat-identity-pill-group">
-                  <button type="button" class="tat-pill-btn" data-action="item-open" data-id="{{identity.heritage.id}}">{{identity.heritage.name}}</button>
-                  <button type="button" class="tat-pill-del" data-action="item-delete" data-id="{{identity.heritage.id}}" title="{{localize "pf2e.sheets.delete"}}"><i class="fa-solid fa-xmark"></i></button>
-                </div>
-                {{else}}
-                <button type="button" class="tat-pill-add" data-action="item-create" data-type="heritage" title="{{localize "pf2e.sheets.add"}}">
-                  <i class="fa-solid fa-plus"></i> {{localize "pf2e.itemTypes.heritage"}}
-                </button>
-                {{/if}}
-              </div>
-              <div class="identity-item">
-                <span class="id-lbl">{{localize "pf2e.itemTypes.background"}}:</span>
-                {{#if identity.background}}
-                <div class="tat-identity-pill-group">
-                  <button type="button" class="tat-pill-btn" data-action="item-open" data-id="{{identity.background.id}}">{{identity.background.name}}</button>
-                  <button type="button" class="tat-pill-del" data-action="item-delete" data-id="{{identity.background.id}}" title="{{localize "pf2e.sheets.delete"}}"><i class="fa-solid fa-xmark"></i></button>
-                </div>
-                {{else}}
-                <button type="button" class="tat-pill-add" data-action="item-create" data-type="background" title="{{localize "pf2e.sheets.add"}}">
-                  <i class="fa-solid fa-plus"></i> {{localize "pf2e.itemTypes.background"}}
-                </button>
-                {{/if}}
-              </div>
-              <div class="identity-item">
-                <span class="id-lbl">{{localize "pf2e.itemTypes.class"}}:</span>
-                {{#if identity.class}}
-                <div class="tat-identity-pill-group">
-                  <button type="button" class="tat-pill-btn" data-action="item-open" data-id="{{identity.class.id}}">{{identity.class.name}}</button>
-                  <button type="button" class="tat-pill-del" data-action="item-delete" data-id="{{identity.class.id}}" title="{{localize "pf2e.sheets.delete"}}"><i class="fa-solid fa-xmark"></i></button>
-                </div>
-                {{else}}
-                <button type="button" class="tat-pill-add" data-action="item-create" data-type="class" title="{{localize "pf2e.sheets.add"}}">
-                  <i class="fa-solid fa-plus"></i> {{localize "pf2e.itemTypes.class"}}
-                </button>
-                {{/if}}
-              </div>
-              <div class="identity-item identity-item-full">
-                <span class="id-lbl">{{localize "pf2e.sheets.deity"}}:</span>
-                <input class="tat-in deity-in" type="text" name="sd:details.deity" value="{{details.deity}}" placeholder="{{localize "pf2e.sheets.deity"}}..." />
-              </div>
-            </div>
+                {{/each}}
+              </span>
+            </span>
           </div>
-        </div>
+          <div class="pf2e-quick-actions-row">
+            <button type="button" class="pf2e-quick-btn" data-action="tab" data-tab="actions">
+              <i class="fa-solid fa-sword"></i> {{localize "pf2e.sheets.tabs.actions"}}
+            </button>
+            <button type="button" class="pf2e-quick-btn" data-action="tab" data-tab="spells">
+              <i class="fa-solid fa-wand-magic-sparkles"></i> {{localize "pf2e.sheets.tabs.spells"}}
+            </button>
+            <button type="button" class="pf2e-quick-btn" data-action="roll-initiative">
+              <i class="fa-solid fa-dice-d20"></i> {{localize "pf2e.sheets.initiative"}}
+            </button>
+            <button type="button" class="pf2e-quick-btn" data-action="apply-damage">
+              <i class="fa-solid fa-burst"></i> {{localize "pf2e.combatTools.damage"}}
+            </button>
+          </div>
+        </section>
 
-        {{!-- Demographics Sub-grid --}}
-        <div class="profile-demographics-grid">
-          <div class="demo-item">
-            <span class="demo-lbl" title="{{localize "pf2e.sheets.genderPronounsTitle"}}">{{localize "pf2e.sheets.genderPronouns"}}</span>
-            <input class="tat-in" type="text" name="sd:details.gender" value="{{details.gender}}" />
+        <section class="tat-block pf2e-details-traits-card">
+          <div class="pf2e-section-head">
+            <h3 class="tat-label">{{localize "pf2e.sheets.detailsAndTraits"}}</h3>
           </div>
-          <div class="demo-item">
-            <span class="demo-lbl">{{localize "pf2e.sheets.age"}}</span>
-            <input class="tat-in" type="text" name="sd:details.age" value="{{details.age}}" />
+          <div class="pf2e-details-inline-grid">
+            <label class="pf2e-inline-field pf2e-inline-field-full">
+              <span class="demo-lbl">{{localize "pf2e.sheets.deity"}}:</span>
+              <input class="tat-in pf2e-ghost-in" type="text" name="sd:details.deity" value="{{details.deity}}" placeholder="—" />
+            </label>
+            <label class="pf2e-inline-field pf2e-inline-field-full">
+              <span class="demo-lbl" title="{{localize "pf2e.sheets.genderPronounsTitle"}}">{{localize "pf2e.sheets.genderPronouns"}}:</span>
+              <input class="tat-in pf2e-ghost-in" type="text" name="sd:details.gender" value="{{details.gender}}" placeholder="—" />
+            </label>
+            <label class="pf2e-inline-field">
+              <span class="demo-lbl">{{localize "pf2e.sheets.age"}}:</span>
+              <input class="tat-in pf2e-ghost-in" type="text" name="sd:details.age" value="{{details.age}}" placeholder="—" />
+            </label>
+            <label class="pf2e-inline-field">
+              <span class="demo-lbl">{{localize "pf2e.sheets.ethnicity"}}:</span>
+              <input class="tat-in pf2e-ghost-in" type="text" name="sd:details.ethnicity" value="{{details.ethnicity}}" placeholder="—" />
+            </label>
+            <label class="pf2e-inline-field pf2e-inline-field-full">
+              <span class="demo-lbl">{{localize "pf2e.sheets.nationality"}}:</span>
+              <input class="tat-in pf2e-ghost-in" type="text" name="sd:details.nationality" value="{{details.nationality}}" placeholder="—" />
+            </label>
           </div>
-          <div class="demo-item">
-            <span class="demo-lbl">{{localize "pf2e.sheets.ethnicity"}}</span>
-            <input class="tat-in" type="text" name="sd:details.ethnicity" value="{{details.ethnicity}}" />
+          <div class="pf2e-traits-inline-row">
+            <span class="demo-lbl">{{localize "pf2e.sheets.traits"}}:</span>
+            {{#each traitsList}}
+            <span class="tat-trait-badge">{{this}}</span>
+            {{/each}}
           </div>
-          <div class="demo-item">
-            <span class="demo-lbl">{{localize "pf2e.sheets.nationality"}}</span>
-            <input class="tat-in" type="text" name="sd:details.nationality" value="{{details.nationality}}" />
-          </div>
-        </div>
-      </section>
-
-      {{!-- Languages Section --}}
-      <section class="tat-block pf2e-languages-section">
-        <div class="pf2e-section-head">
-          <h3 class="tat-label">{{localize "pf2e.sheets.languages"}}</h3>
-          <button type="button" class="tat-btn-xs" data-action="edit-languages" title="{{localize "pf2e.sheets.editLanguages"}}">
-            <i class="fa-solid fa-pen-to-square"></i> {{localize "pf2e.sheets.edit"}}
-          </button>
-        </div>
-        <div class="pf2e-languages-pills">
-          {{#each languages}}
-          <span class="tat-tag tat-tag-lang">{{this}}</span>
-          {{else}}
-          <span class="tat-empty">{{localize "pf2e.sheets.noLanguages"}}</span>
-          {{/each}}
-        </div>
-      </section>
-
-      {{!-- Speeds Section --}}
-      <section class="tat-block pf2e-speeds-section">
-        <div class="pf2e-section-head">
-          <h3 class="tat-label">{{localize "pf2e.sheets.speeds"}}</h3>
-        </div>
-        <div class="pf2e-speeds-grid">
-          <div class="speed-box is-active">
-            <span class="speed-type">{{localize "pf2e.sheets.speedLand"}}</span>
-            <b class="speed-value"><i class="fa-solid fa-person-walking"></i> {{speeds.land}}m <small>({{speeds.landFt}}ft)</small></b>
-          </div>
-          <div class="speed-box{{#if speeds.burrow}} is-active{{/if}}">
-            <span class="speed-type">{{localize "pf2e.sheets.speedBurrow"}}</span>
-            <b class="speed-value">{{#if speeds.burrow}}{{speeds.burrow}}m{{else}}—{{/if}}</b>
-          </div>
-          <div class="speed-box{{#if speeds.climb}} is-active{{/if}}">
-            <span class="speed-type">{{localize "pf2e.sheets.speedClimb"}}</span>
-            <b class="speed-value">{{#if speeds.climb}}{{speeds.climb}}m{{else}}—{{/if}}</b>
-          </div>
-          <div class="speed-box{{#if speeds.fly}} is-active{{/if}}">
-            <span class="speed-type">{{localize "pf2e.sheets.speedFly"}}</span>
-            <b class="speed-value">{{#if speeds.fly}}{{speeds.fly}}m{{else}}—{{/if}}</b>
-          </div>
-          <div class="speed-box{{#if speeds.swim}} is-active{{/if}}">
-            <span class="speed-type">{{localize "pf2e.sheets.speedSwim"}}</span>
-            <b class="speed-value">{{#if speeds.swim}}{{speeds.swim}}m{{else}}—{{/if}}</b>
-          </div>
-        </div>
-      </section>
-
-
-
-      {{!-- Focus & Class DC Row --}}
-      <section class="tat-block tat-focus-dc-section">
-        <div class="focus-dc-inner">
-          <div class="focus-points-block">
-            <span class="tat-label">{{localize "pf2e.sheets.focus"}}</span>
-            <div class="focus-pips">
-              {{#each focusDots}}
-              <button type="button" class="tat-dot tat-dot-focus{{#if filled}} on{{/if}}" data-action="set-focus" data-value="{{n}}" title="{{localize "pf2e.sheets.focusPoint"}} {{n}}">
-                <i class="fa-solid fa-diamond"></i>
-              </button>
-              {{/each}}
-            </div>
-          </div>
-          <div class="class-dc-block">
-            <span class="tat-label">{{localize "pf2e.sheets.short.classDC"}}</span>
-            <b class="class-dc-value">{{classDC}}</b>
-          </div>
-        </div>
-      </section>
+        </section>
+      </div>
     </div>
 
     {{!-- ═══ 2. ACTIONS TAB (ENCOUNTER, EXPLORATION, DOWNTIME) ═══ --}}
@@ -553,7 +519,7 @@
           <div class="pf2e-actions-list">
             {{#each singleActions}}
             <div class="pf2e-action-item-card" data-id="{{id}}">
-              <button type="button" class="pf2e-glyph-box glyph-1" data-action="{{#if hasRoll}}action-roll{{else}}action-chat{{/if}}" data-id="{{id}}" title="{{#if hasRoll}}{{localize "pf2e.rolls.roll"}}{{else}}{{localize "pf2e.sheets.sendToChat"}}{{/if}}">{{actions}}</button>
+              <button type="button" class="pf2e-icon-cost" data-action="{{#if hasRoll}}action-roll{{else}}action-use{{/if}}" data-id="{{id}}" title="{{#if hasRoll}}{{localize "pf2e.rolls.roll"}}{{else}}{{localize "pf2e.actions.use"}}{{/if}}"><img src="{{imgUrl}}" alt="" onerror="this.style.display='none'" /><span class="pf2e-cost-mark">{{actions}}</span></button>
               <div class="pf2e-action-details">
                 <button type="button" class="pf2e-action-name" data-action="item-open" data-id="{{id}}" title="{{localize "pf2e.sheets.edit"}}">{{name}}</button>
                 {{#if traits.length}}
@@ -567,6 +533,9 @@
                 {{#if hasDamage}}
                 <button type="button" class="tat-btn-xs pf2e-action-damage-btn" data-action="action-damage" data-id="{{id}}" title="{{localize "pf2e.combatTools.damage"}}"><i class="fa-solid fa-burst"></i> {{damage}}</button>
                 {{/if}}
+                {{#unless hasRoll}}
+                <button type="button" class="tat-btn-xs pf2e-action-roll-btn" data-action="action-use" data-id="{{id}}" title="{{localize "pf2e.actions.use"}}"><i class="fa-solid fa-bolt"></i> {{localize "pf2e.actions.use"}}</button>
+                {{/unless}}
                 <button type="button" class="tat-icon" data-action="action-chat" data-id="{{id}}" title="{{localize "pf2e.sheets.sendToChat"}}"><i class="fa-solid fa-message"></i></button>
                 <button type="button" class="tat-icon" data-action="item-open" data-id="{{id}}" title="{{localize "pf2e.sheets.edit"}}"><i class="fa-solid fa-pen-to-square"></i></button>
                 <button type="button" class="tat-icon" data-action="item-delete" data-id="{{id}}" title="{{localize "pf2e.sheets.delete"}}"><i class="fa-solid fa-trash"></i></button>
@@ -596,7 +565,7 @@
           <div class="pf2e-actions-list">
             {{#each activities}}
             <div class="pf2e-action-item-card" data-id="{{id}}">
-              <button type="button" class="pf2e-glyph-box glyph-act" data-action="{{#if hasRoll}}action-roll{{else}}action-chat{{/if}}" data-id="{{id}}" title="{{#if hasRoll}}{{localize "pf2e.rolls.roll"}}{{else}}{{localize "pf2e.sheets.sendToChat"}}{{/if}}">{{actions}}</button>
+              <button type="button" class="pf2e-icon-cost" data-action="{{#if hasRoll}}action-roll{{else}}action-use{{/if}}" data-id="{{id}}" title="{{#if hasRoll}}{{localize "pf2e.rolls.roll"}}{{else}}{{localize "pf2e.actions.use"}}{{/if}}"><img src="{{imgUrl}}" alt="" onerror="this.style.display='none'" /><span class="pf2e-cost-mark">{{actions}}</span></button>
               <div class="pf2e-action-details">
                 <button type="button" class="pf2e-action-name" data-action="item-open" data-id="{{id}}" title="{{localize "pf2e.sheets.edit"}}">{{name}}</button>
                 {{#if traits.length}}
@@ -610,6 +579,9 @@
                 {{#if hasDamage}}
                 <button type="button" class="tat-btn-xs pf2e-action-damage-btn" data-action="action-damage" data-id="{{id}}" title="{{localize "pf2e.combatTools.damage"}}"><i class="fa-solid fa-burst"></i> {{damage}}</button>
                 {{/if}}
+                {{#unless hasRoll}}
+                <button type="button" class="tat-btn-xs pf2e-action-roll-btn" data-action="action-use" data-id="{{id}}" title="{{localize "pf2e.actions.use"}}"><i class="fa-solid fa-bolt"></i> {{localize "pf2e.actions.use"}}</button>
+                {{/unless}}
                 <button type="button" class="tat-icon" data-action="action-chat" data-id="{{id}}" title="{{localize "pf2e.sheets.sendToChat"}}"><i class="fa-solid fa-message"></i></button>
                 <button type="button" class="tat-icon" data-action="item-open" data-id="{{id}}" title="{{localize "pf2e.sheets.edit"}}"><i class="fa-solid fa-pen-to-square"></i></button>
                 <button type="button" class="tat-icon" data-action="item-delete" data-id="{{id}}" title="{{localize "pf2e.sheets.delete"}}"><i class="fa-solid fa-trash"></i></button>
@@ -639,7 +611,7 @@
           <div class="pf2e-actions-list">
             {{#each reactions}}
             <div class="pf2e-action-item-card" data-id="{{id}}">
-              <button type="button" class="pf2e-glyph-box glyph-react" data-action="{{#if hasRoll}}action-roll{{else}}action-chat{{/if}}" data-id="{{id}}" title="{{#if hasRoll}}{{localize "pf2e.rolls.roll"}}{{else}}{{localize "pf2e.sheets.sendToChat"}}{{/if}}">↺</button>
+              <button type="button" class="pf2e-icon-cost" data-action="{{#if hasRoll}}action-roll{{else}}action-use{{/if}}" data-id="{{id}}" title="{{#if hasRoll}}{{localize "pf2e.rolls.roll"}}{{else}}{{localize "pf2e.actions.use"}}{{/if}}"><img src="{{imgUrl}}" alt="" onerror="this.style.display='none'" /><span class="pf2e-cost-mark">↺</span></button>
               <div class="pf2e-action-details">
                 <button type="button" class="pf2e-action-name" data-action="item-open" data-id="{{id}}" title="{{localize "pf2e.sheets.edit"}}">{{name}}</button>
                 {{#if traits.length}}
@@ -653,6 +625,9 @@
                 {{#if hasDamage}}
                 <button type="button" class="tat-btn-xs pf2e-action-damage-btn" data-action="action-damage" data-id="{{id}}" title="{{localize "pf2e.combatTools.damage"}}"><i class="fa-solid fa-burst"></i> {{damage}}</button>
                 {{/if}}
+                {{#unless hasRoll}}
+                <button type="button" class="tat-btn-xs pf2e-action-roll-btn" data-action="action-use" data-id="{{id}}" title="{{localize "pf2e.actions.use"}}"><i class="fa-solid fa-bolt"></i> {{localize "pf2e.actions.use"}}</button>
+                {{/unless}}
                 <button type="button" class="tat-icon" data-action="action-chat" data-id="{{id}}" title="{{localize "pf2e.sheets.sendToChat"}}"><i class="fa-solid fa-message"></i></button>
                 <button type="button" class="tat-icon" data-action="item-open" data-id="{{id}}" title="{{localize "pf2e.sheets.edit"}}"><i class="fa-solid fa-pen-to-square"></i></button>
                 <button type="button" class="tat-icon" data-action="item-delete" data-id="{{id}}" title="{{localize "pf2e.sheets.delete"}}"><i class="fa-solid fa-trash"></i></button>
@@ -682,7 +657,7 @@
           <div class="pf2e-actions-list">
             {{#each freeActions}}
             <div class="pf2e-action-item-card" data-id="{{id}}">
-              <button type="button" class="pf2e-glyph-box glyph-free" data-action="{{#if hasRoll}}action-roll{{else}}action-chat{{/if}}" data-id="{{id}}" title="{{#if hasRoll}}{{localize "pf2e.rolls.roll"}}{{else}}{{localize "pf2e.sheets.sendToChat"}}{{/if}}">◇</button>
+              <button type="button" class="pf2e-icon-cost" data-action="{{#if hasRoll}}action-roll{{else}}action-use{{/if}}" data-id="{{id}}" title="{{#if hasRoll}}{{localize "pf2e.rolls.roll"}}{{else}}{{localize "pf2e.actions.use"}}{{/if}}"><img src="{{imgUrl}}" alt="" onerror="this.style.display='none'" /><span class="pf2e-cost-mark">◇</span></button>
               <div class="pf2e-action-details">
                 <button type="button" class="pf2e-action-name" data-action="item-open" data-id="{{id}}" title="{{localize "pf2e.sheets.edit"}}">{{name}}</button>
                 {{#if traits.length}}
@@ -696,6 +671,9 @@
                 {{#if hasDamage}}
                 <button type="button" class="tat-btn-xs pf2e-action-damage-btn" data-action="action-damage" data-id="{{id}}" title="{{localize "pf2e.combatTools.damage"}}"><i class="fa-solid fa-burst"></i> {{damage}}</button>
                 {{/if}}
+                {{#unless hasRoll}}
+                <button type="button" class="tat-btn-xs pf2e-action-roll-btn" data-action="action-use" data-id="{{id}}" title="{{localize "pf2e.actions.use"}}"><i class="fa-solid fa-bolt"></i> {{localize "pf2e.actions.use"}}</button>
+                {{/unless}}
                 <button type="button" class="tat-icon" data-action="action-chat" data-id="{{id}}" title="{{localize "pf2e.sheets.sendToChat"}}"><i class="fa-solid fa-message"></i></button>
                 <button type="button" class="tat-icon" data-action="item-open" data-id="{{id}}" title="{{localize "pf2e.sheets.edit"}}"><i class="fa-solid fa-pen-to-square"></i></button>
                 <button type="button" class="tat-icon" data-action="item-delete" data-id="{{id}}" title="{{localize "pf2e.sheets.delete"}}"><i class="fa-solid fa-trash"></i></button>
@@ -733,7 +711,7 @@
           <div class="pf2e-actions-list">
             {{#each explorationActivities}}
             <div class="pf2e-action-item-card is-standard{{#if isActive}} is-active-activity{{/if}}" data-action-key="{{id}}" data-activity="{{id}}">
-              <button type="button" class="pf2e-glyph-box glyph-act" data-action="{{#if hasRoll}}roll-exploration{{else}}standard-action-chat{{/if}}" data-action-key="{{id}}" data-activity="{{id}}" title="{{#if hasRoll}}{{localize "pf2e.rolls.roll"}}{{else}}{{localize "pf2e.sheets.sendToChat"}}{{/if}}">{{glyph}}</button>
+              <button type="button" class="pf2e-icon-cost" data-action="{{#if hasRoll}}roll-exploration{{else}}standard-action-chat{{/if}}" data-action-key="{{id}}" data-activity="{{id}}" title="{{#if hasRoll}}{{localize "pf2e.rolls.roll"}}{{else}}{{localize "pf2e.sheets.sendToChat"}}{{/if}}"><img src="{{imgUrl}}" alt="" onerror="this.style.display='none'" /><span class="pf2e-cost-mark">{{glyph}}</span></button>
               <div class="pf2e-action-details">
                 <button type="button" class="pf2e-action-name" data-action="standard-action-chat" data-action-key="{{id}}" title="{{localize "pf2e.sheets.sendToChat"}}">{{name}}</button>
                 <p class="pf2e-action-desc">{{desc}}</p>
@@ -765,7 +743,7 @@
           <div class="pf2e-actions-list">
             {{#each downtimeActivities}}
             <div class="pf2e-action-item-card is-standard" data-action-key="{{id}}" data-activity="{{id}}">
-              <button type="button" class="pf2e-glyph-box glyph-std" data-action="downtime-act" data-activity="{{id}}" title="{{localize "pf2e.rolls.roll"}}">{{glyph}}</button>
+              <button type="button" class="pf2e-icon-cost" data-action="downtime-act" data-activity="{{id}}" title="{{localize "pf2e.rolls.roll"}}"><img src="{{imgUrl}}" alt="" onerror="this.style.display='none'" /><span class="pf2e-cost-mark">{{glyph}}</span></button>
               <div class="pf2e-action-details">
                 <button type="button" class="pf2e-action-name" data-action="downtime-act" data-activity="{{id}}" title="{{localize "pf2e.rolls.roll"}}">{{name}}</button>
                 <p class="pf2e-action-desc">{{desc}}</p>
@@ -794,6 +772,7 @@
               <button type="button" class="tat-pip pf2e-action-pip" data-action="action-pip" data-idx="0" title="{{localize "pf2e.sheets.action"}} 1">◆</button>
               <button type="button" class="tat-pip pf2e-action-pip" data-action="action-pip" data-idx="1" title="{{localize "pf2e.sheets.action"}} 2">◆</button>
               <button type="button" class="tat-pip pf2e-action-pip" data-action="action-pip" data-idx="2" title="{{localize "pf2e.sheets.action"}} 3">◆</button>
+              <button type="button" class="tat-pip pf2e-action-pip" data-action="action-pip" data-idx="3" hidden title="{{localize "pf2e.sheets.action"}} 4">◆</button>
               <button type="button" class="tat-pip tat-pip-react pf2e-reaction-pip" data-action="reaction-pip" title="{{localize "pf2e.sheets.reaction"}}">↺</button>
             </div>
             <button type="button" class="tat-newturn" data-action="new-turn" title="{{localize "pf2e.sheets.newTurn"}}"><i class="fa-solid fa-rotate-left"></i> {{localize "pf2e.sheets.newTurn"}}</button>
@@ -831,7 +810,7 @@
         <div class="tat-strike pf2e-strike-card" data-id="{{id}}">
           <div class="tat-strike-head">
             <div class="tat-strike-title-group">
-              <span class="tat-strike-cost">{{actions}}</span>
+              <span class="pf2e-icon-cost"><img src="{{imgUrl}}" alt="" onerror="this.style.display='none'" /><span class="pf2e-cost-mark">{{actions}}</span></span>
               {{#if (eq id "__unarmed__")}}
               <strong class="tat-strike-name">{{name}}</strong>
               {{else}}
@@ -992,8 +971,8 @@
           </div>
           <div class="pf2e-prepared-slots-grid">
             {{#each preparedSlots}}
-            <div class="pf2e-prepared-slot-card{{#if expended}} is-expended{{/if}}">
-              <span class="pf2e-slot-index">#{{slotNumber}}</span>
+            <div class="pf2e-prepared-slot-card{{#if expended}} is-expended{{/if}}"{{#if hasSpell}} data-id="{{spellId}}"{{/if}}>
+              {{#if imgUrl}}<img class="pf2e-row-icon" src="{{imgUrl}}" alt="" onerror="this.style.display='none'" />{{else}}<span class="pf2e-slot-index">#{{slotNumber}}</span>{{/if}}
               {{#if hasSpell}}
               <button type="button" class="pf2e-prepared-slot-name" data-action="toggle-prepared-slot" data-rank="{{../rank}}" data-index="{{index}}" title="{{localize "pf2e.spellcasting.toggleExpended"}}">
                 {{#if expended}}<s class="tat-dim">{{spellName}}</s>{{else}}<b>{{spellName}}</b>{{/if}}
@@ -1025,19 +1004,24 @@
         </div>
         {{#each items}}
         <div class="tat-actionrow" data-id="{{id}}">
-          <span class="tat-cost pf2e-glyph-cost">{{actions}}</span>
+          <button type="button" class="pf2e-icon-cost" data-action="cast-spell" data-id="{{id}}" title="{{localize "pf2e.spellcasting.cast"}}"><img src="{{imgUrl}}" alt="" onerror="this.style.display='none'" /><span class="pf2e-cost-mark">{{actions}}</span></button>
           <button type="button" class="tat-link" data-action="item-chat" data-id="{{id}}" title="{{localize "pf2e.sheets.sendToChat"}}">{{name}}</button>
-          {{#if hasDamage}}
-          {{#unless hasSave}}
-          <button type="button" class="tat-btn-xs tat-roll" data-action="roll-spell-attack" data-id="{{id}}" data-rank="{{../rank}}" title="{{localize "pf2e.sheets.rollSpellAttack"}}">
+          {{#if isAttack}}
+          <button type="button" class="tat-btn-xs tat-roll" data-action="roll-spell-attack" data-id="{{id}}" data-rank="{{castRank}}" title="{{localize "pf2e.sheets.rollSpellAttack"}}">
             <i class="fa-solid fa-bullseye"></i>
           </button>
-          {{/unless}}
-          <button type="button" class="tat-btn-xs tat-roll" data-action="roll-spell-damage" data-id="{{id}}" data-rank="{{../rank}}" title="{{damageFormula}}">
+          {{/if}}
+          {{#if hasDamage}}
+          <button type="button" class="tat-btn-xs tat-roll" data-action="roll-spell-damage" data-id="{{id}}" data-rank="{{castRank}}" title="{{damageFormula}}">
             <i class="fa-solid fa-burst"></i> {{damageFormula}}
           </button>
           {{/if}}
-          <button type="button" class="tat-btn-xs tat-cast-btn" data-action="cast-spell" data-id="{{id}}" data-rank="{{../rank}}" title="{{localize "pf2e.spellcasting.cast"}}">
+          {{#if castRanks}}
+          <select class="tat-select tat-select-sm pf2e-cast-rank" data-id="{{id}}" title="{{localize "pf2e.sheets.rank"}}">
+            {{#each castRanks}}<option value="{{this}}">{{localize "pf2e.sheets.rank"}} {{this}}</option>{{/each}}
+          </select>
+          {{/if}}
+          <button type="button" class="tat-btn-xs tat-cast-btn" data-action="cast-spell" data-id="{{id}}" title="{{localize "pf2e.spellcasting.cast"}}">
             <i class="fa-solid fa-wand-magic-sparkles"></i> {{localize "pf2e.spellcasting.cast"}}
           </button>
           <button type="button" class="tat-icon" data-action="item-open" data-id="{{id}}" title="{{localize "pf2e.sheets.edit"}}"><i class="fa-solid fa-pen-to-square"></i></button>
@@ -1124,8 +1108,8 @@
           {{#each items}}
           <div class="pf2e-feat-card" data-id="{{id}}">
             <div class="pf2e-feat-card-main">
-              {{#if actions}}
-              <span class="pf2e-glyph-box glyph-feat">{{actions}}</span>
+              {{#if hasImg}}
+              <img class="pf2e-row-icon pf2e-feat-img" src="{{imgUrl}}" alt="" onerror="this.style.display='none'" />
               {{else}}
               <span class="pf2e-feat-icon"><i class="fa-solid fa-medal"></i></span>
               {{/if}}
@@ -1134,6 +1118,7 @@
                   <button type="button" class="pf2e-feat-name-btn" data-action="item-open" data-id="{{id}}" title="{{localize "pf2e.sheets.edit"}}">
                     {{name}}
                   </button>
+                  {{#if actions}}<span class="pf2e-feat-action-badge">{{actions}}</span>{{/if}}
                   {{#if level}}<span class="pf2e-feat-level-tag">{{localize "pf2e.sheets.level"}} {{level}}</span>{{/if}}
                 </div>
                 {{#if traits.length}}
@@ -1145,9 +1130,20 @@
               </div>
             </div>
             <div class="pf2e-feat-actions">
+              {{#if linksSheet}}
+              <button type="button" class="tat-btn-xs" data-action="linked-sheet" data-id="{{id}}" title="{{localize "pf2e.companion.openSheet"}}">
+                <i class="fa-solid fa-paw"></i> {{localize "pf2e.companion.sheet"}}
+              </button>
+              {{/if}}
+              {{#if actions}}
+              <button type="button" class="tat-btn-xs pf2e-feat-exec-btn" data-action="action-use" data-id="{{id}}" title="{{localize "pf2e.actions.use"}}">
+                <i class="fa-solid fa-bolt"></i> {{localize "pf2e.actions.use"}}
+              </button>
+              {{else}}
               <button type="button" class="tat-icon" data-action="item-chat" data-id="{{id}}" title="{{localize "pf2e.sheets.sendToChat"}}">
                 <i class="fa-solid fa-message"></i>
               </button>
+              {{/if}}
               <button type="button" class="tat-icon" data-action="item-open" data-id="{{id}}" title="{{localize "pf2e.sheets.edit"}}">
                 <i class="fa-solid fa-pen-to-square"></i>
               </button>

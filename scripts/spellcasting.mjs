@@ -2,9 +2,11 @@
 // Pure spellcasting resource management, daily preparation, refocus, and hero point expenditure.
 // Compliant with Pathfinder 2e Remaster rules.
 
-function num(v) {
-  const n = Number(v);
-  return Number.isFinite(n) ? n : 0;
+import { num } from './utils.mjs';
+
+/** Rank of a spell; compendium spells only carry it as `level.value`. */
+export function spellRank(sdata) {
+  return num(sdata?.rank ?? sdata?.level) || 1;
 }
 
 /**
@@ -32,7 +34,7 @@ export function validateSpellCast(actorSd, spellItem, opts = {}) {
     return { canCast: true, resourceType: 'focus' };
   }
 
-  const castRank = opts.rank ?? num(sdata.rank) ?? 1;
+  const castRank = opts.rank ?? spellRank(sdata);
   const slots = actorSd?.spellSlots?.[castRank];
   const available = num(slots?.value);
 
@@ -68,7 +70,7 @@ export function consumeSpellResource(inputSd, spellItem, opts = {}) {
 
   if (validation.resourceType === 'slot') {
     const sdata = spellItem?.system ?? spellItem?.data ?? {};
-    const castRank = opts.rank ?? num(sdata.rank) ?? 1;
+    const castRank = opts.rank ?? spellRank(sdata);
     sd.spellSlots = sd.spellSlots || {};
     if (sd.spellSlots[castRank]) {
       sd.spellSlots[castRank].value = Math.max(0, num(sd.spellSlots[castRank].value) - 1);
@@ -93,9 +95,43 @@ export function refocusActor(inputSd, amount = 1) {
   return { systemData: sd, restored };
 }
 
-/**
- * Daily Preparation: resets slots, focus, hp, and ensures 1 minimum hero point.
- */
+/** A normal rest recovers HP and affects only the corresponding conditions. */
+export function restRecovery(sd, { sleepingInArmor = false, worldTime } = {}) {
+  const conditions = sd.conditions ?? {};
+  const conditionValue = (key) => num(conditions[key]?.value ?? conditions[key]);
+  if (conditionValue('dying') > 0 || sd.dead || conditions.dead) return { blocked: 'dying' };
+  if (Number.isFinite(worldTime) && Number.isFinite(sd.restedAt)
+      && worldTime - sd.restedAt < 24 * 60 * 60) {
+    return { blocked: 'tooSoon' };
+  }
+
+  const current = num(sd.hp?.value);
+  const level = Math.max(1, num(sd.level));
+  const normalHealing = Math.max(1, num(sd.abilities?.con?.value ?? sd.abilities?.con)) * level;
+  const remainingDrained = Math.max(0, conditionValue('drained') - 1);
+  const hpMaxAfterRest = Number.isFinite(sd.derived?.hpMaxWithoutDrained)
+    ? Math.max(1, sd.derived.hpMaxWithoutDrained - remainingDrained * level)
+    : num(sd.hp?.max);
+  const healed = Math.max(0, Math.min(hpMaxAfterRest - current, normalHealing));
+  const conditionPatch = {};
+  for (const key of ['doomed', 'drained']) {
+    const value = conditionValue(key);
+    if (value > 1) conditionPatch[key] = value - 1;
+    else if (value === 1) conditionPatch[`-=${key}`] = null;
+  }
+  if (sleepingInArmor) conditionPatch.fatigued = true;
+  else if (conditions.fatigued) conditionPatch['-=fatigued'] = null;
+  if (current + healed >= hpMaxAfterRest && conditionValue('wounded') > 0) {
+    conditionPatch['-=wounded'] = null;
+  }
+
+  const systemData = { hp: { value: current + healed } };
+  if (Object.keys(conditionPatch).length) systemData.conditions = conditionPatch;
+  if (Number.isFinite(worldTime)) systemData.restedAt = worldTime;
+  return { systemData, healed };
+}
+
+/** Daily Preparation replenishes spell slots, prepared uses and Focus Points. */
 export function dailyPreparation(inputSd) {
   const sd = JSON.parse(JSON.stringify(inputSd || {}));
 
@@ -124,22 +160,6 @@ export function dailyPreparation(inputSd) {
   // Restore Focus
   if (sd.focus) {
     sd.focus.value = num(sd.focus.max);
-  }
-
-  // Restore HP
-  if (sd.hp) {
-    sd.hp.value = num(sd.hp.max);
-    sd.hp.temp = 0;
-  }
-
-  // Reset Hero Points to minimum 1
-  if (sd.heroPoints) {
-    sd.heroPoints.value = Math.max(1, num(sd.heroPoints.value));
-  }
-
-  // Clear fatigued condition
-  if (sd.conditions?.fatigued) {
-    delete sd.conditions.fatigued;
   }
 
   return { systemData: sd };
@@ -205,7 +225,7 @@ function combineFormulas(baseFormula, extraFormula) {
 export function heightenSpell(spellData, castRank = 1) {
   if (!spellData) return {};
   const heightened = JSON.parse(JSON.stringify(spellData));
-  const baseRank = num(spellData.rank) || 1;
+  const baseRank = spellRank(spellData);
   const targetRank = Math.max(baseRank, num(castRank) || baseRank);
 
   heightened.castRank = targetRank;

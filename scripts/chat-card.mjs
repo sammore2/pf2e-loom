@@ -1,7 +1,7 @@
 import { degreeOfSuccess } from './rules.mjs';
 import { localize } from './i18n.mjs';
-import { resolveActorPortrait, currentTargetIds, loadHolder } from './utils.mjs';
-import { rollDamage, rollSpellDamage, rollSpellSave } from './roll-engine.mjs';
+import { resolveActorPortrait, currentTargetIds, loadHolder, withRemovedConditions } from './utils.mjs';
+import { rollAttack, rollDamage, rollSpellAttack, rollSpellDamage, rollSpellSave } from './roll-engine.mjs';
 import {
   applyIncomingDamage,
   applyHealingToActor,
@@ -355,7 +355,13 @@ export function renderPf2eRollCard(roll, esc) {
 export async function sendChatCard(actor, { name, glyph = '◆', traits = [], desc = '', type = null, extraHtml = '' }) {
   const actorName = actor?.name || 'Character';
   const cardType = type || localize('pf2e.itemTypes.action', 'Action');
-  const traitsList = Array.isArray(traits) ? traits : (traits ? [traits] : []);
+  const rawTraits = Array.isArray(traits)
+    ? traits
+    : (Array.isArray(traits?.value) ? traits.value : (traits ? [traits] : []));
+  const traitsList = rawTraits
+    .map((t) => (typeof t === 'string' ? t : (t?.label || t?.name || (typeof t?.value === 'string' ? t.value : ''))))
+    .map((t) => String(t || '').trim())
+    .filter(Boolean);
   const traitsHtml = traitsList.length
     ? `<div class="pf2e-card-traits">${traitsList.map((t) => `<span class="pf2e-card-trait">${t}</span>`).join('')}</div>`
     : '';
@@ -461,14 +467,18 @@ let autoApplyHooked = false;
 async function applyToTarget(tid, { amount, damageType = 'untyped', isHeal = false, isShield = false }) {
   const loaded = await loadHolder(tid);
   if (!loaded) return;
-  const { holder, path: holderPath } = loaded;
+  const { holder } = loaded;
   const sd = holder.systemData || {};
   const holderName = holder.name || 'Target';
+  // An eidolon has its own resistances but shares its summoner's Hit Points
+  const pool = (sd.summonerId && await loadHolder(sd.summonerId).catch(() => null)) || loaded;
+  const poolSd = pool.holder.systemData || {};
+  const beforeConditions = JSON.parse(JSON.stringify(poolSd.conditions || {}));
 
   const shouldHeal = isHeal || String(damageType).toLowerCase() === 'healing';
   if (shouldHeal) {
-    const { systemData: updatedSd, healed } = applyHealingToActor(sd, amount);
-    await window.Loom.api.put(holderPath, { systemData: updatedSd });
+    const { systemData: updatedSd, healed } = applyHealingToActor(poolSd, amount);
+    await window.Loom.api.put(pool.path, { systemData: { ...updatedSd, conditions: withRemovedConditions(beforeConditions, updatedSd.conditions) } });
     const curHp = updatedSd.hp?.value ?? 0;
     const maxHp = updatedSd.hp?.max ?? 0;
     const note = localize('pf2e.chat.healingApplied', `${holderName} recovered ${healed} HP (${curHp}/${maxHp})`, {
@@ -510,13 +520,13 @@ async function applyToTarget(tid, { amount, damageType = 'untyped', isHeal = fal
 
   const effectiveDmg = shieldBlockOpts ? shieldBlockOpts.damageToCharacter : amount;
   const mitigation = mitigationFromActor(sd);
-  const { systemData: updatedSd, report } = applyIncomingDamage(sd, {
+  const { systemData: updatedSd, report } = applyIncomingDamage(poolSd, {
     amount: effectiveDmg,
     damageType,
     mitigation,
   });
 
-  await window.Loom.api.put(holderPath, { systemData: updatedSd });
+  await window.Loom.api.put(pool.path, { systemData: { ...updatedSd, conditions: withRemovedConditions(beforeConditions, updatedSd.conditions) } });
   const curHp = updatedSd.hp?.value ?? 0;
   const maxHp = updatedSd.hp?.max ?? 0;
   const note = localize('pf2e.chat.damageApplied', `${holderName} took ${report.hpLost} damage (${curHp}/${maxHp})`, {
@@ -593,12 +603,12 @@ export async function autoApplyDamage(roll) {
   }
 }
 
-/** Rolls weapon or spell damage from an attack card's button, reusing the targets the attack was rolled against. */
+/** Rolls the attack, damage or healing of a weapon or spell from a card's button, reusing the targets the attack was rolled against. */
 export async function rollDamageFromCard(btn) {
   const bar = btn.closest('.pf2e-attack-damage-bar');
   if (!bar || !window.Loom?.api) return;
   const { actorId, itemId, kind, castRank, targets } = bar.dataset;
-  const actor = await window.Loom.api.get(`/actors/${encodeURIComponent(actorId)}`).catch(() => null);
+  const actor = await window.Loom.api.get(`/actors/${encodeURIComponent(actorId)}?populate=true`).catch(() => null);
   const items = Array.isArray(actor?.items) ? actor.items : (actor?.items?.contents || []);
   const item = itemId === '__unarmed__'
     ? { id: itemId, name: localize('pf2e.sheets.unarmedStrike', 'Unarmed Strike'), type: 'weapon', system: { category: 'unarmed', damage: '1d4', damageType: 'bludgeoning', traits: ['agile', 'finesse', 'unarmed'], agile: true, finesse: true } }
@@ -610,18 +620,32 @@ export async function rollDamageFromCard(btn) {
   // undefined falls back to whoever is targeted right now
   const targetIds = targets ? targets.split(',') : undefined;
   const critical = btn.dataset.crit === 'true';
+  if (btn.dataset.roll === 'attack') {
+    if (kind === 'spell') await rollSpellAttack(actor, { item, castRank: num(castRank) || null });
+    else await rollAttack(actor, item);
+    return;
+  }
+  if (btn.dataset.roll === 'heal') {
+    await rollSpellDamage(actor, item, { castRank: num(castRank) || null, heal: true, targetIds });
+    return;
+  }
   if (kind === 'spell') await rollSpellDamage(actor, item, { castRank: num(castRank) || null, critical, targetIds, castKey: bar.dataset.castKey || null });
   else await rollDamage(actor, item, { critical, targetIds });
 }
 
-/** Buttons on a save spell's cast card: each target rolls its save against the spell DC, and the caster rolls the damage once. */
-export function renderSpellSaveBar({ actorId, itemId, castRank, dc, stat, basic, hasDamage, targets, castKey }) {
+/**
+ * Buttons on a cast or weapon card: attack, the targets' save (when `stat` is set), damage and healing.
+ * Each target rolls its save against the spell DC, and the caster rolls the damage once.
+ */
+export function renderSpellSaveBar({ actorId, itemId, castRank, dc, stat, basic, hasDamage, hasAttack = false, hasHealing = false, kind = 'spell', targets, castKey }) {
   const a = (v) => String(v ?? '').replace(/"/g, '&quot;');
   const statLabel = localize(`pf2e.defenses.${stat}`, stat);
   return `
-    <div class="pf2e-damage-application-bar pf2e-attack-damage-bar" data-actor-id="${a(actorId)}" data-item-id="${a(itemId)}" data-kind="spell" data-cast-rank="${num(castRank)}" data-targets="${a(targets)}" data-cast-key="${a(castKey)}" data-dc="${num(dc)}" data-stat="${a(stat)}" data-basic="${!!basic}">
-      <button type="button" class="pf2e-dmg-apply-btn pf2e-roll-save-btn">🛡 ${a(localize('pf2e.chat.rollSave', 'Roll {stat} Save (DC {dc})', { stat: statLabel, dc: num(dc) }))}</button>
+    <div class="pf2e-damage-application-bar pf2e-attack-damage-bar" data-actor-id="${a(actorId)}" data-item-id="${a(itemId)}" data-kind="${a(kind)}" data-cast-rank="${num(castRank)}" data-targets="${a(targets)}" data-cast-key="${a(castKey)}" data-dc="${num(dc)}" data-stat="${a(stat)}" data-basic="${!!basic}">
+      ${hasAttack ? `<button type="button" class="pf2e-dmg-apply-btn pf2e-roll-dmg-btn" data-roll="attack">🎯 ${a(localize('pf2e.rollCategories.attack', 'Attack'))}</button>` : ''}
+      ${stat ? `<button type="button" class="pf2e-dmg-apply-btn pf2e-roll-save-btn">🛡 ${a(localize('pf2e.chat.rollSave', 'Roll {stat} Save (DC {dc})', { stat: statLabel, dc: num(dc) }))}</button>` : ''}
       ${hasDamage ? `<button type="button" class="pf2e-dmg-apply-btn pf2e-roll-dmg-btn" data-crit="false">💥 ${a(localize('pf2e.chat.rollDamage', 'Roll Damage'))}</button>` : ''}
+      ${hasHealing ? `<button type="button" class="pf2e-dmg-apply-btn pf2e-heal-btn pf2e-roll-dmg-btn" data-roll="heal">💚 ${a(localize('pf2e.chat.rollHealing', 'Healing'))}</button>` : ''}
     </div>
   `.trim();
 }
@@ -745,6 +769,14 @@ export function registerChatWrapper() {
         e.preventDefault();
         e.stopPropagation();
         void rollSaveFromCard(saveBtn);
+        return;
+      }
+      const itemBtn = e.target?.closest?.('.pf2e-item-act-btn');
+      if (itemBtn) {
+        e.preventDefault();
+        e.stopPropagation();
+        // Loaded on click: item-actions.mjs imports this module
+        void import('./item-actions.mjs').then(({ runItemButton }) => runItemButton(itemBtn));
         return;
       }
       const btn = e.target?.closest?.('.pf2e-dmg-apply-btn');

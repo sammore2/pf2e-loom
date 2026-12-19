@@ -1,6 +1,6 @@
 // PF2E — scripts/character-builder.mjs
 // Pure character creation and level-up logic for Pathfinder 2e Remaster.
-import { ATTRIBUTE_KEYS } from './config.mjs';
+import { ATTRIBUTE_KEYS, SKILL_ABILITIES } from './config.mjs';
 import { maxHP } from './rules.mjs';
 import { getProgressionChoicesForLevel } from './progression-tables.mjs';
 
@@ -17,6 +17,111 @@ const NEXT_RANK = {
   L: 'L',
 };
 
+const LORE_CHOICES = {
+  Guard: ['Legal Lore', 'Warfare Lore'],
+  Noble: ['Genealogy Lore', 'Heraldry Lore'],
+};
+const BACKGROUNDS_WITHOUT_LORE = new Set(['Amnesiac', 'Feral Child', 'Haunted', 'Royalty']);
+
+export function getBackgroundBenefits(item) {
+  const data = item?.system ?? item?.data ?? {};
+  const name = item?.name;
+  const skills = (data.trainedSkills?.value ?? []).filter((skill) => Object.hasOwn(SKILL_ABILITIES, skill));
+  const rules = data.rules ?? [];
+  const skillRule = rules.find((rule) => rule.key === 'ChoiceSet' && rule.flag === 'skill');
+  const skillChoices = (skillRule?.choices ?? []).map(({ value }) => value)
+    .filter((skill) => Object.hasOwn(SKILL_ABILITIES, skill));
+  if (name === 'Raised by Belief' || name === 'Haunted') {
+    skillChoices.push(...Object.keys(SKILL_ABILITIES).filter((skill) => !skills.includes(skill)));
+  }
+  const lore = LORE_CHOICES[name] ?? (data.trainedSkills?.lore ?? []).flatMap((entry) => entry.split(' or '));
+  return {
+    boosts: Object.values(data.boosts ?? {}).map(({ value }) => value.filter((key) => ATTRIBUTE_KEYS.includes(key)))
+      .filter((choices) => choices.length > 0),
+    skills,
+    skillChoices,
+    lore,
+    needsCustomLore: Boolean(name && !lore.length && !BACKGROUNDS_WITHOUT_LORE.has(name)),
+    grants: [...Object.values(data.items ?? {}), ...rules.filter((rule) => rule.key === 'GrantItem')],
+  };
+}
+
+export function resolveBackgroundChoices(item, selections = {}) {
+  const benefits = getBackgroundBenefits(item);
+  const boosts = selections.boosts ?? [];
+  const skill = selections.skill;
+  const lore = benefits.lore.length === 1 ? benefits.lore[0] : selections.lore?.trim();
+  if (boosts.length !== benefits.boosts.length || new Set(boosts).size !== boosts.length
+    || benefits.boosts.some((allowed, index) => !allowed.includes(boosts[index]))
+    || (benefits.skillChoices.length && !benefits.skillChoices.includes(skill))
+    || (benefits.lore.length > 1 && !benefits.lore.includes(lore))
+    || (benefits.needsCustomLore && !lore)) {
+    return null;
+  }
+
+  return {
+    boosts,
+    skills: benefits.skillChoices.length ? [...benefits.skills, skill] : benefits.skills,
+    lore,
+    grants: benefits.grants
+      .filter((grant) => !grant.predicate?.length || grant.predicate.includes(`martial-disciple:${skill}`))
+      .map((grant) => ({
+        uuid: grant.uuid,
+        skill: grant.preselectChoices?.assurance === '{item|flags.system.rulesSelections.skill}'
+          ? skill : grant.preselectChoices?.assurance ?? (item?.name === 'Raised by Belief' ? skill : undefined),
+      })),
+  };
+}
+
+export function getAncestryAttributes(item, alternate = false) {
+  const data = item?.system ?? item?.data ?? {};
+  const boosts = alternate ? [ATTRIBUTE_KEYS, ATTRIBUTE_KEYS] : Object.values(data.boosts ?? {})
+    .map(({ value }) => value.filter((key) => ATTRIBUTE_KEYS.includes(key))).filter((options) => options.length);
+  const flaws = alternate ? [] : Object.values(data.flaws ?? {}).flatMap(({ value }) => value)
+    .filter((key) => ATTRIBUTE_KEYS.includes(key));
+  return { boosts, flaws };
+}
+
+export function getLevelOneChoices({
+  ancestryItem, classItem, background, alternateAncestry, ancestryBoosts = [], classKey,
+  classSkill, freeBoosts = [], trainedSkills = [],
+}) {
+  const ancestry = getAncestryAttributes(ancestryItem, alternateAncestry);
+  const ancestrySelections = ancestry.boosts.map((options, index) => options.length === 1
+    ? options[0] : ancestryBoosts[index]);
+  const classData = classItem?.system ?? classItem?.data ?? {};
+  const listedKeys = classData.keyAbility?.value ?? [];
+  const classKeys = classItem?.name === 'Psychic' && !listedKeys.length ? ['int', 'cha'] : listedKeys;
+  const keyAttribute = classKeys.length === 1 ? classKeys[0] : classKey;
+  const fighterSkills = classItem?.name === 'Fighter' ? ['acrobatics', 'athletics'] : [];
+  const attributes = Object.fromEntries(ATTRIBUTE_KEYS.map((key) => [key,
+    Number(ancestrySelections.includes(key)) - Number(ancestry.flaws.includes(key))
+      + Number(background?.boosts?.includes(key) ?? false)
+      + Number(keyAttribute === key) + Number(freeBoosts.includes(key)),
+  ]));
+  const ancestryValid = Boolean(ancestryItem && ancestry.boosts.length)
+    && ancestry.boosts.every((options, index) => options.includes(ancestrySelections[index]))
+    && new Set(ancestrySelections).size === ancestrySelections.length;
+  const classValid = Boolean(classItem) && classKeys.includes(keyAttribute)
+    && (!fighterSkills.length || fighterSkills.includes(classSkill));
+  const freeBoostsValid = freeBoosts.length === 4 && new Set(freeBoosts).size === 4
+    && freeBoosts.every((key) => ATTRIBUTE_KEYS.includes(key))
+    && Object.values(attributes).every((value) => value >= -1 && value <= 4);
+  const backgroundSkills = new Set(background?.skills ?? []);
+  const classSkills = (classData.trainedSkills?.value ?? []).filter((skill) => Object.hasOwn(SKILL_ABILITIES, skill));
+  if (fighterSkills.includes(classSkill)) classSkills.push(classSkill);
+  const grantedSkills = new Set([...backgroundSkills, ...classSkills]);
+  const overlappingSkills = new Set(classSkills.filter((skill) => backgroundSkills.has(skill))).size;
+  const maxSkillChoices = Math.min(Object.keys(SKILL_ABILITIES).length - grantedSkills.size,
+    Math.max(0, num(classData.trainedSkills?.additional) + attributes.int) + overlappingSkills);
+  const skillsValid = trainedSkills.length === maxSkillChoices && new Set(trainedSkills).size === trainedSkills.length
+    && trainedSkills.every((skill) => Object.hasOwn(SKILL_ABILITIES, skill) && !grantedSkills.has(skill));
+  return {
+    ancestryValid, ancestrySelections, classValid, classKeys, keyAttribute, fighterSkills, freeBoostsValid,
+    attributes, grantedSkills, maxSkillChoices, skillsValid,
+  };
+}
+
 /**
  * Builds the initial character systemData and item list from builder choices.
  *
@@ -30,6 +135,8 @@ const NEXT_RANK = {
  *   attributeBoosts?: Record<string, number>, // e.g. { str: 2, dex: 1, con: 1, int: 0, wis: 0, cha: 0 }
  *   trainedSkills?: string[],
  *   loreName?: string,
+ *   backgroundChoices?: Record<string, any>,
+ *   backgroundGrants?: Array<Record<string, any>>,
  * }} choices
  * @returns {{
  *   systemData: Record<string, any>,
@@ -38,37 +145,40 @@ const NEXT_RANK = {
  */
 export function buildInitialCharacter(actorSd, choices = {}) {
   const sd = JSON.parse(JSON.stringify(actorSd || {}));
+  const background = choices.backgroundChoices;
+  const levelOne = choices.levelOne;
+  const backgroundBoosts = new Set(background?.boosts ?? []);
 
   // 1. Attributes (Remaster: Direct Attribute Modifiers)
   sd.abilities = sd.abilities || {};
   const boosts = choices.attributeBoosts || {};
   for (const k of ATTRIBUTE_KEYS) {
-    const boostCount = num(boosts[k]);
+    const boostCount = levelOne?.attributes[k] ?? (num(boosts[k]) + (backgroundBoosts.has(k) ? 1 : 0));
     sd.abilities[k] = { value: boostCount };
   }
 
   // 2. Class Key Attribute
   const cdata = choices.classItem?.system ?? choices.classItem?.data ?? {};
   const keyAttrList = cdata.keyAbility?.value || [];
-  const chosenKeyAttr = (keyAttrList.length === 1 ? keyAttrList[0] : (keyAttrList[0] || 'str')).toLowerCase();
+  const chosenKeyAttr = levelOne?.keyAttribute ?? (keyAttrList[0] || 'str').toLowerCase();
   sd.classDC = sd.classDC || { rank: 'T', value: 10 };
   sd.classDC.keyAttr = chosenKeyAttr;
   sd.classDC.rank = 'T';
 
   // 3. Trained Skills
   sd.skills = sd.skills || {};
-  const trainedList = Array.isArray(choices.trainedSkills) ? choices.trainedSkills : [];
+  const trainedList = new Set([...(choices.trainedSkills ?? []), ...(levelOne?.grantedSkills ?? background?.skills ?? [])]);
   for (const skillKey of trainedList) {
     if (sd.skills[skillKey]) {
-      sd.skills[skillKey].rank = 'T';
+      if (!sd.skills[skillKey].rank || sd.skills[skillKey].rank === 'U') sd.skills[skillKey].rank = 'T';
     } else {
       sd.skills[skillKey] = { rank: 'T', item: 0, penalty: 0, extra: 0, total: 0 };
     }
   }
 
   // Background lore
-  if (choices.loreName && String(choices.loreName).trim()) {
-    const loreTrim = String(choices.loreName).trim();
+  const loreTrim = (background?.lore ?? choices.loreName ?? '').trim();
+  if (loreTrim) {
     sd.lore = Array.isArray(sd.lore) ? sd.lore : [];
     if (!sd.lore.some((l) => l.name?.toLowerCase() === loreTrim.toLowerCase())) {
       sd.lore.push({ name: loreTrim, rank: 'T', extra: 0 });
@@ -115,6 +225,7 @@ export function buildInitialCharacter(actorSd, choices = {}) {
       imgUrl: choices.backgroundItem.imgUrl || choices.backgroundItem.img || '',
       data: choices.backgroundItem.system || choices.backgroundItem.data || {},
     });
+    itemsToCreate.push(...(choices.backgroundGrants ?? []));
   }
   if (choices.classItem) {
     itemsToCreate.push({
@@ -124,7 +235,7 @@ export function buildInitialCharacter(actorSd, choices = {}) {
       data: choices.classItem.system || choices.classItem.data || {},
     });
   }
-  if (choices.feat1Item) {
+  if (choices.feat1Item && !itemsToCreate.some((item) => item.type === 'feat' && item.name === choices.feat1Item.name)) {
     itemsToCreate.push({
       name: choices.feat1Item.name,
       type: 'feat',

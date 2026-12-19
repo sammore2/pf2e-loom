@@ -80,6 +80,11 @@ export function collectRuleElements(rawItems = [], initialRollOptions = [], acto
   const ruleEntries = [];
   for (const item of items) {
     if (!item) continue;
+    // "Effect: Rage" / "Stance: X" / "Spell Effect: Y" answer predicates such as self:effect:rage
+    if (item.type === 'effect') {
+      const name = String(item.name || '').replace(/^(spell effect|effect|stance):\s*/i, '');
+      optionsSet.add(`self:effect:${name.toLowerCase().replace(/['’]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}`);
+    }
     const rules = extractRules(item);
     for (let i = 0; i < rules.length; i++) {
       const rule = rules[i];

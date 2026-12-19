@@ -1,6 +1,7 @@
 // PF2E — scripts/token-conditions.mjs
 // Bidirectional sync between Actor systemData.conditions and Canvas Cast token statusMarkers.
 import { CONDITIONS } from './config.mjs';
+import { withRemovedConditions } from './utils.mjs';
 
 const VALUED_MAP = new Map(CONDITIONS.filter((c) => c.valued).map((c) => [c.id, true]));
 
@@ -114,7 +115,7 @@ export function registerTokenConditionHooks() {
         if (!areMarkersEqual(currentMarkers, cast.statusMarkers)) {
           const nextConditions = markersToConditions(cast.statusMarkers || [], actor.systemData?.conditions || {});
           await api.put(`/actors/${encodeURIComponent(actor.id)}`, {
-            systemData: { ...(actor.systemData || {}), conditions: nextConditions },
+            systemData: { ...(actor.systemData || {}), conditions: withRemovedConditions(actor.systemData?.conditions, nextConditions) },
           });
         }
       } else {
@@ -123,7 +124,7 @@ export function registerTokenConditionHooks() {
         if (!areMarkersEqual(currentMarkers, cast.statusMarkers)) {
           const nextConditions = markersToConditions(cast.statusMarkers || [], cast.systemData?.conditions || {});
           await api.put(`/cast/${encodeURIComponent(cast.id)}`, {
-            systemData: { ...(cast.systemData || {}), conditions: nextConditions },
+            systemData: { ...(cast.systemData || {}), conditions: withRemovedConditions(cast.systemData?.conditions, nextConditions) },
           });
         }
       }

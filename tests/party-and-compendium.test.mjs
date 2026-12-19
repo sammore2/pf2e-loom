@@ -8,6 +8,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { getDefaultData } from '../scripts/schema.mjs';
 import { prepareActorRow } from '../scripts/prepare-data.mjs';
+import { buildInitialCharacter, getLevelOneChoices, resolveBackgroundChoices } from '../scripts/character-builder.mjs';
 import { resolveActorPortrait, getItemType, getActorType, readValue, readDescription, readActionCost, normalizeItemData } from '../scripts/utils.mjs';
 import {
   bonusesToChanges,
@@ -24,6 +25,109 @@ import {
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const PACKS_DIR = path.resolve(__dirname, '../packs');
+
+test('Compendium registers the Player Core backgrounds as a locked item source', () => {
+  const manifest = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../ruleset.json'), 'utf8'));
+  const pack = 'packs-orc/backgrounds-core.sqlite';
+  assert.ok(manifest.compendiums.includes(pack));
+  assert.ok(manifest.itemTypes.includes('background'));
+
+  const db = new DatabaseSync(path.resolve(__dirname, '..', pack), { readOnly: true });
+  try {
+    const meta = db.prepare('SELECT type, locked FROM pack_meta').get();
+    assert.equal(meta.type, 'Item');
+    assert.equal(meta.locked, 1);
+
+    const entries = db.prepare('SELECT type, data FROM entries').all();
+    assert.ok(entries.length > 0);
+    const titles = new Set();
+    for (const entry of entries) {
+      assert.equal(entry.type, 'background');
+      const { publication } = JSON.parse(entry.data);
+      assert.equal(publication.license, 'ORC');
+      titles.add(publication.title);
+    }
+    assert.deepEqual(titles, new Set(['Pathfinder Player Core', 'Pathfinder Player Core 2']));
+  } finally {
+    db.close();
+  }
+});
+
+test('Builder applies a core background and validates its distinct attribute choices', () => {
+  const db = new DatabaseSync(path.resolve(__dirname, '../packs-orc/backgrounds-core.sqlite'), { readOnly: true });
+  try {
+    const read = (name) => {
+      const row = db.prepare('SELECT name, data FROM entries WHERE name = ?').get(name);
+      return { name: row.name, data: JSON.parse(row.data) };
+    };
+    const backgroundItem = read('Acolyte');
+    assert.equal(resolveBackgroundChoices(backgroundItem, { boosts: ['int', 'int'] }), null);
+    assert.equal(resolveBackgroundChoices(backgroundItem, { boosts: ['str', 'wis'] }), null);
+    const backgroundChoices = resolveBackgroundChoices(backgroundItem, { boosts: ['wis', 'con'] });
+    assert.equal(backgroundChoices.grants[0].uuid.split('.').at(-1), 'x7EMZNMavris2aHY');
+
+    const feat = { type: 'feat', name: 'Student of the Canon', data: {} };
+    const { systemData, itemsToCreate } = buildInitialCharacter({}, {
+      backgroundItem, backgroundChoices, backgroundGrants: [feat], feat1Item: feat,
+      attributeBoosts: { con: 1 }, trainedSkills: ['medicine'],
+    });
+    assert.equal(systemData.abilities.wis.value, 1);
+    assert.equal(systemData.abilities.con.value, 2);
+    assert.equal(systemData.skills.religion.rank, 'T');
+    assert.equal(systemData.skills.medicine.rank, 'T');
+    assert.deepEqual(systemData.lore, [{ name: 'Scribing Lore', rank: 'T', extra: 0 }]);
+    assert.deepEqual(itemsToCreate.map(({ name }) => name), ['Acolyte', 'Student of the Canon']);
+
+    const disciple = read('Martial Disciple');
+    const quickJump = resolveBackgroundChoices(disciple, { boosts: ['str', 'con'], skill: 'athletics' });
+    assert.equal(quickJump.grants.length, 1);
+    assert.equal(quickJump.grants[0].uuid.split('.').at(-1), 'ZBhvJ9O8MvBFAlhq');
+    assert.deepEqual(quickJump.skills, ['athletics']);
+  } finally {
+    db.close();
+  }
+});
+
+test('Level-one creation validates attributes by source and limits additional skills', () => {
+  const ancestryItem = { name: 'Dwarf', data: {
+    boosts: { 0: { value: ['con'] }, 1: { value: ['wis'] }, 2: { value: ['str', 'dex', 'con', 'int', 'wis', 'cha'] } },
+    flaws: { 0: { value: ['cha'] } },
+  } };
+  const classItem = { name: 'Cleric', data: {
+    keyAbility: { value: ['wis'] }, trainedSkills: { value: ['religion'], additional: 2 },
+  } };
+  const choices = {
+    ancestryItem, classItem, background: { boosts: ['wis', 'int'], skills: ['religion'] },
+    ancestryBoosts: ['', '', 'int'], freeBoosts: ['wis', 'con', 'str', 'dex'],
+    trainedSkills: ['medicine', 'arcana', 'survival', 'nature', 'society'],
+  };
+  const valid = getLevelOneChoices(choices);
+  assert.equal(valid.keyAttribute, 'wis');
+  assert.deepEqual(valid.attributes, { str: 1, dex: 1, con: 2, int: 2, wis: 4, cha: -1 });
+  assert.equal(valid.maxSkillChoices, 5);
+  assert.equal(valid.ancestryValid && valid.classValid && valid.freeBoostsValid && valid.skillsValid, true);
+  assert.equal(getLevelOneChoices({ ...choices, freeBoosts: ['wis', 'con', 'con', 'str'] }).freeBoostsValid, false);
+  assert.equal(getLevelOneChoices({ ...choices, freeBoosts: ['wis', 'con', 'str', 'dex', 'int'] }).freeBoostsValid, false);
+  assert.equal(getLevelOneChoices({ ...choices, ancestryBoosts: ['', '', 'con'] }).ancestryValid, false);
+  assert.equal(getLevelOneChoices({ ...choices, trainedSkills: [...choices.trainedSkills, 'athletics'] }).skillsValid, false);
+  assert.equal(getLevelOneChoices({ ...choices, trainedSkills: ['religion', ...choices.trainedSkills.slice(1)] }).skillsValid, false);
+  const alternate = getLevelOneChoices({ ...choices, alternateAncestry: true, ancestryBoosts: ['str', 'dex'] });
+  assert.equal(alternate.ancestryValid, true);
+  assert.equal(alternate.attributes.cha, 0);
+  const fighter = getLevelOneChoices({ ...choices,
+    classItem: { name: 'Fighter', data: { keyAbility: { value: ['dex', 'str'] }, trainedSkills: { additional: 3 } } },
+    classKey: 'dex', classSkill: 'athletics',
+  });
+  assert.equal(fighter.classValid, true);
+  assert.ok(fighter.grantedSkills.has('athletics'));
+  assert.equal(fighter.keyAttribute, 'dex');
+  const result = buildInitialCharacter({}, {
+    ancestryItem, classItem, levelOne: valid, trainedSkills: choices.trainedSkills,
+  });
+  assert.equal(result.systemData.abilities.wis.value, 4);
+  assert.equal(result.systemData.classDC.keyAttr, 'wis');
+  assert.equal(result.systemData.skills.religion.rank, 'T');
+});
 
 test('Compendium Packs — File Existence and Schema Validity', () => {
   const packs = ['actions.json', 'equipment.json', 'spells.json', 'feats.json'];
@@ -85,9 +189,9 @@ test('prepareActorRow — Safely passes Group and Hazard without mutating non-PC
   assert.equal(prepared.systemData.stash.gp, 50);
 });
 
-test('Character Sheet — Ergonomics Default Width is 740px', () => {
+test('Character Sheet — Ergonomics Default Width is 920px', () => {
   const content = fs.readFileSync(path.join(__dirname, '../scripts/character-sheet.mjs'), 'utf8');
-  assert.ok(content.includes('width: 740'), 'Character sheet width should be 740px for balanced tabletop layout');
+  assert.ok(content.includes('width: 920'), 'Character sheet width should be 920px for Hero Banner and 3-column overview layout');
 });
 
 test('Actor registration — native group type uses the party sheet without a DOM hook', () => {
@@ -132,22 +236,25 @@ test('Character Sheet — Authentic Actions Modes, Tabletop Mitigations and Uncl
   assert.ok(template.includes('downtimeActivities'), 'Must support downtime activities');
 });
 
-test('Character Sheet — Continuous Banner Rail & Tabletop Layout Scheme', () => {
+test('Character Sheet — Hero Banner, Editorial Tabs & Tabletop Layout Scheme', () => {
   const template = fs.readFileSync(path.join(__dirname, '../templates/character-sheet.hbs'), 'utf8');
-  const styles = fs.readFileSync(path.join(__dirname, '../styles/pf2e.css'), 'utf8');
+  const styles = fs.readFileSync(path.join(__dirname, '../styles/character-sheet.css'), 'utf8');
 
-  // Continuous banner rail structure
-  assert.ok(template.includes('tat-rail-logo-banner'), 'Must include top logo cartouche in left rail');
+  // Full-width Hero Banner & Editorial Tabs + Continuous rail structure
+  assert.ok(template.includes('pf2e-hero-banner'), 'Must include full-width hero banner');
+  assert.ok(template.includes('pf2e-editorial-tabs'), 'Must include editorial tab bar');
   assert.ok(template.includes('tat-hp-3col'), 'Must include 3-column HP structure');
   assert.ok(template.includes('tat-banner-tail'), 'Must include banner tail flourish');
-  assert.ok(styles.includes('.tat-rail-logo-banner'), 'Must style rail logo cartouche');
-  assert.ok(styles.includes('.tat-hp-3col'), 'Must style 3-column HP');
+  assert.ok(styles.includes('.pf2e-hero-banner'), 'Must style hero banner');
+  assert.ok(styles.includes('.pf2e-editorial-tabs'), 'Must style editorial tabs');
+  assert.ok(styles.includes('.tat-rail'), 'Must style combat rail');
 
-  // Overview demographics & traits
-  assert.ok(template.includes('profile-traits-row'), 'Must render traits pills row');
-  assert.ok(template.includes('profile-demographics-grid'), 'Must render demographics 4-column grid');
-  assert.ok(styles.includes('.profile-traits-row'), 'Must style traits pills row');
-  assert.ok(styles.includes('.profile-demographics-grid'), 'Must style demographics grid');
+  // Overview play-first summary & traits
+  assert.ok(template.includes('pf2e-overview-trio'), 'Must render overview 3-column summary');
+  assert.ok(template.includes('pf2e-overview-duo'), 'Must render overview 2-column combat/details');
+  assert.ok(template.includes('pf2e-traits-inline-row'), 'Must render traits pills row');
+  assert.ok(styles.includes('.pf2e-overview-trio'), 'Must style overview 3-column summary');
+  assert.ok(styles.includes('.pf2e-overview-duo'), 'Must style overview 2-column combat/details');
 });
 
 test('Portrait Resolution — Compendium Actor fallback from imgUrl to portrait', () => {

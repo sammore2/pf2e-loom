@@ -306,6 +306,7 @@ export class Pf2eCompendiumBrowser extends LoomHandlebarsMixin(BaseWindow) {
       equipment: this._items.filter((i) => i.category === 'equipment' || i.type === 'weapon' || i.type === 'armor' || i.type === 'shield').length,
       spell: this._items.filter((i) => i.category === 'spell' || i.type === 'spell').length,
       feat: this._items.filter((i) => i.category === 'feat' || i.type === 'feat').length,
+      background: this._items.filter((i) => i.category === 'background').length,
       bestiary: this._items.filter((i) => i.category === 'bestiary' || i.type === 'npc').length,
       hazard: this._items.filter((i) => i.category === 'hazard' || i.type === 'hazard').length,
     };
@@ -332,8 +333,8 @@ export class Pf2eCompendiumBrowser extends LoomHandlebarsMixin(BaseWindow) {
         || fields.traits.some((t) => String(t).toLowerCase().includes(query));
     });
 
-    if (!this._selectedId && this._filtered.length > 0) {
-      this._selectedId = this._filtered[0].id;
+    if (!this._filtered.some((item) => item.id === this._selectedId)) {
+      this._selectedId = this._filtered[0]?.id ?? null;
     }
 
     // Only the rows in the scroll window are sent to the template; the list is rebuilt
@@ -608,9 +609,7 @@ export class Pf2eCompendiumBrowser extends LoomHandlebarsMixin(BaseWindow) {
         return;
       }
 
-      await api.post('/items', {
-        worldId: window.Loom?.world?.id,
-        actorId,
+      await api.post(`/actors/${actorId}/items`, {
         name: item.name,
         type: item.type,
         data,

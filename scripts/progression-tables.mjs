@@ -82,6 +82,53 @@ export const FULL_CASTER_SPELL_SLOTS = {
 };
 
 /**
+ * How each class casts. `slots`: 'full' uses FULL_CASTER_SPELL_SLOTS plus `bonus` per rank; 'bounded' keeps only
+ * its two highest ranks. `focus`: size of the Focus Pool at level 1 (0 = only once a focus spell is learned).
+ * No `slots` means the class only casts focus spells. A missing tradition depends on a subclass choice.
+ * source: packs-orc/class-features.sqlite (the "... Spellcasting" features)
+ */
+export const CASTERS = {
+  bard: { type: 'spontaneous', tradition: 'occult', attributes: ['cha'], slots: 'full', focus: 1 },
+  cleric: { type: 'prepared', tradition: 'divine', attributes: ['wis'], slots: 'full', focus: 0 },
+  druid: { type: 'prepared', tradition: 'primal', attributes: ['wis'], slots: 'full', focus: 1 },
+  oracle: { type: 'spontaneous', tradition: 'divine', attributes: ['cha'], slots: 'full', bonus: 1, focus: 1 },
+  psychic: { type: 'spontaneous', tradition: 'occult', attributes: ['int', 'cha'], slots: 'full', bonus: -1, focus: 2 },
+  sorcerer: { type: 'spontaneous', attributes: ['cha'], slots: 'full', bonus: 1, focus: 1 },
+  // +1 per rank: the curriculum slot of the arcane school
+  wizard: { type: 'prepared', tradition: 'arcane', attributes: ['int'], slots: 'full', bonus: 1, focus: 1 },
+  witch: { type: 'prepared', attributes: ['int'], slots: 'full', focus: 1 },
+  // shortcut: prepared and apparition slots are one pool; split them when the sheet supports two spellcasting entries
+  animist: { type: 'prepared', tradition: 'divine', attributes: ['wis'], slots: 'full', focus: 1 },
+  magus: { type: 'prepared', tradition: 'arcane', attributes: ['int'], slots: 'bounded', focus: 1 },
+  summoner: { type: 'spontaneous', attributes: ['cha'], slots: 'bounded', focus: 1 },
+  champion: { tradition: 'divine', attributes: ['cha'], focus: 1 },
+  monk: { attributes: ['wis'], focus: 0 },
+  ranger: { tradition: 'primal', attributes: ['wis'], focus: 0 },
+};
+
+/** Spell slots per rank for a class entry of CASTERS at a level. `names` holds the names of the actor's items. */
+export function classSpellSlots(caster, level, names = new Set()) {
+  if (!caster?.slots) return {};
+  const lvl = Math.max(1, Math.min(20, level));
+  if (caster.slots === 'bounded') {
+    if (lvl < 3) return { 1: lvl };
+    const top = Math.min(9, Math.ceil(lvl / 2));
+    return { [top - 1]: 2, [top]: lvl === 3 ? 1 : 2 };
+  }
+  const bonus = names.has('School of Unified Magical Theory') ? 0 : (caster.bonus || 0);
+  return Object.fromEntries(Object.entries(FULL_CASTER_SPELL_SLOTS[lvl])
+    .map(([rank, count]) => [rank, Number(rank) === 10 ? count : count + bonus]));
+}
+
+/** Spell attack/DC proficiency by level; a warpriest advances later than other full casters. */
+export function casterRank(caster, level, names = new Set()) {
+  const steps = caster.slots !== 'full' ? { M: 17, E: 9 }
+    : names.has('Warpriest') ? { M: 19, E: 11 }
+    : { L: 19, M: 15, E: 7 };
+  return Object.keys(steps).find((rank) => level >= steps[rank]) || 'T';
+}
+
+/**
  * Standard level progression across all standard PF2e classes.
  * source: packs-orc/classes.sqlite
  */

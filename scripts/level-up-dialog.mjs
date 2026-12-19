@@ -281,18 +281,48 @@ export class Pf2eLevelUpDialog extends LoomHandlebarsMixin(BaseWindow) {
         systemData: out.systemData,
       });
 
-      // 2. Add feat if created
-      if (out.itemsToCreate?.length > 0) {
-        for (const it of out.itemsToCreate) {
-          await api.post('/items', {
-            worldId: window.Loom?.world?.id || this._actor.worldId,
-            actorId: this.actorId,
-            name: it.name,
-            type: it.type,
-            imgUrl: it.imgUrl || '',
-            data: it.data,
-          });
+      // 2. Add feat and any class features unlocked at the new level
+      const existingItems = Array.isArray(this._actor.items) ? this._actor.items : (this._actor.items?.contents ?? []);
+      const newLevel = Number(out.systemData?.level || this._actor.systemData?.level || 1);
+      const classFeatureRefs = Object.values(classItem?.data?.items || classItem?.system?.items || {})
+        .filter((entry) => Number(entry?.level) === newLevel && entry?.uuid);
+
+      const extraFeatures = [];
+      if (classFeatureRefs.length > 0) {
+        try {
+          const sources = await api.get('/compendium/sources');
+          const cfSource = (Array.isArray(sources) ? sources : []).find(
+            (s) => s.ownerName === 'pf2e' && String(s.sourceId || '').toLowerCase().includes('class-features')
+          );
+          if (cfSource) {
+            for (const ref of classFeatureRefs) {
+              const entryId = String(ref.uuid).split('.').at(-1);
+              if (!entryId) continue;
+              const full = await api.get(`/compendium/sources/${encodeURIComponent(cfSource.sourceId)}/entries/${encodeURIComponent(entryId)}`).catch(() => null);
+              if (full?.name) {
+                extraFeatures.push({
+                  name: full.name,
+                  type: full.type || 'feat',
+                  imgUrl: full.imgUrl || '',
+                  data: full.data || {},
+                });
+              }
+            }
+          }
+        } catch (err) {
+          console.warn('[PF2E LevelUp] Could not fetch class features:', err);
         }
+      }
+
+      const itemsToCreate = [...(out.itemsToCreate || []), ...extraFeatures];
+      for (const it of itemsToCreate) {
+        if (existingItems.some((ex) => ex.type === it.type && ex.name === it.name)) continue;
+        await api.post(`/actors/${this.actorId}/items`, {
+          name: it.name,
+          type: it.type,
+          imgUrl: it.imgUrl || '',
+          data: it.data || {},
+        });
       }
 
       // 3. Post summary to chat

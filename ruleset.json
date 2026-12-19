@@ -20,7 +20,8 @@
   "backgroundUrl": "/marketplace/rulesets/pf2e/assets/images/cover.webp",
   "client": "pf2e.mjs",
   "styles": [
-    "styles/pf2e.css"
+    "styles/pf2e.css",
+    "styles/character-sheet.css"
   ],
   "actorTypes": [
     "character",
@@ -69,7 +70,8 @@
     "equipment",
     "consumable",
     "spell",
-    "formula"
+    "formula",
+    "effect"
   ],
   "languages": [
     {
@@ -87,6 +89,7 @@
     "packs-orc/actions.sqlite",
     "packs-orc/ancestries.sqlite",
     "packs-orc/ancestry-features.sqlite",
+    "packs-orc/backgrounds-core.sqlite",
     "packs-orc/bestiary-ability-glossary-srd.sqlite",
     "packs-orc/bestiary-effects.sqlite",
     "packs-orc/bestiary-family-ability-glossary.sqlite",
@@ -111,5 +114,15 @@
     "packs-orc/spell-effects.sqlite",
     "packs-orc/spells.sqlite",
     "packs-orc/vehicles.sqlite"
-  ]
+  ],
+  "theme": "fantasy",
+  "outfitItemType": "equipment",
+  "excludeCharacterSelectTypes": [
+    "npc",
+    "group",
+    "hazard",
+    "familiar",
+    "vehicle"
+  ],
+  "starterOutfit": "peasant"
 }

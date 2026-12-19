@@ -81,6 +81,7 @@ export const ITEM_TYPE_ICON = {
   equipment: 'fa-solid fa-suitcase',
   consumable: 'fa-solid fa-flask',
   spell: 'fa-solid fa-wand-sparkles',
+  effect: 'fa-solid fa-hourglass-half',
 };
 
 export const ITEM_TYPE_LABEL = {

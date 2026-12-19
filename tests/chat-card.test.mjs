@@ -385,5 +385,27 @@ describe('Chat Card — Natural d20 Extraction & Degrees of Success', () => {
     assert.equal(puts['/cast/c3'], undefined, 'critical success: nothing');
     assert.equal(puts['/cast/c2'], 8, 'critical failure: double of 6, applied once the damage arrived');
   });
+
+  it('sendChatCard normalizes PF2e object traits ({ value: [...] }) without [object Object]', async () => {
+    const { sendChatCard } = await import('../scripts/chat-card.mjs');
+    let postedHtml = '';
+    global.window = {
+      Loom: {
+        chat: {
+          post: async ({ content }) => { postedHtml = content; },
+        },
+      },
+    };
+    await sendChatCard({ name: 'Valeros' }, {
+      name: 'Courtly Graces',
+      traits: { value: ['general', 'skill'], rarity: 'common' },
+      desc: 'Etiquette',
+      type: 'Talento',
+    });
+    delete global.window;
+
+    assert.ok(!postedHtml.includes('[object Object]'), 'Must not render [object Object] for object traits');
+    assert.ok(postedHtml.includes('general') && postedHtml.includes('skill'), 'Must render extracted trait pills');
+  });
 });
 

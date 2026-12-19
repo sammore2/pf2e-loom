@@ -6,6 +6,7 @@
  * When the cache is refreshed, 'combatantLabelsChanged' tells the tracker to redraw.
  */
 import { resolveTurnActions } from './conditions.mjs';
+import { turnOf, turnState } from './turn-actions.mjs';
 import { localize } from './i18n.mjs';
 
 const BASE_ACTIONS = 3;
@@ -17,12 +18,14 @@ function actionLabel(count) {
   return `${count} ${word}`;
 }
 
-async function actionBudgetFor(combatant) {
+/** Actions a combatant still has on its turn. */
+async function actionsLeft(combat, combatant) {
   const api = window.Loom.api;
   const cast = await api.get(`/cast/${encodeURIComponent(combatant.id)}`);
   const linked = cast?.isLinked && cast.actorId;
   const holder = linked ? await api.get(`/actors/${encodeURIComponent(cast.actorId)}`) : cast;
-  return resolveTurnActions(holder?.systemData?.conditions || {}, BASE_ACTIONS);
+  const { actions } = resolveTurnActions(holder?.systemData?.conditions || {}, BASE_ACTIONS);
+  return Math.max(0, actions - turnState(holder?.systemData, turnOf(combat, combatant.id)?.key).spent);
 }
 
 async function refreshLabels(combat) {
@@ -31,8 +34,7 @@ async function refreshLabels(combat) {
   const next = new Map();
   await Promise.all(combatants.map(async (combatant) => {
     try {
-      const budget = await actionBudgetFor(combatant);
-      next.set(combatant.id, actionLabel(budget.actions));
+      next.set(combatant.id, actionLabel(await actionsLeft(combat, combatant)));
     } catch {
       // A combatant without a readable cast simply gets no badge.
     }
@@ -54,6 +56,16 @@ export function registerTrackerHooks() {
   });
   hooks.on('combatStart', (combat) => { void refreshLabels(combat); });
   hooks.on('combatTurn', (combat) => { void refreshLabels(combat); });
+  // Spending an action writes `turnState`; other edits of the same document do not refresh the badges.
+  const seen = new Map();
+  for (const event of ['actor.updated', 'cast.updated']) {
+    hooks.on(event, (doc) => {
+      const state = JSON.stringify(doc?.systemData?.turnState);
+      if (!state || seen.get(doc.id) === state || !window.Loom?.combat?.combatants?.length) return;
+      seen.set(doc.id, state);
+      void refreshLabels(window.Loom.combat);
+    });
+  }
   hooks.on('combatEnd', () => {
     generation++;
     labels.clear();

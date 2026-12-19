@@ -20,7 +20,7 @@ import {
 import { getConditionModifiers } from './conditions.mjs';
 import { resolveModifiers } from './modifiers.mjs';
 import { itemsArray, getWornArmor, resolveArmorStats } from './equipment.mjs';
-import { applyClassGrants } from './progression.mjs';
+import { applyClassGrants, applyEidolonGrants, syncSpellPools } from './progression.mjs';
 import { collectRuleElements } from './rule-elements.mjs';
 import { calculateActorBulk } from './actions.mjs';
 
@@ -67,7 +67,9 @@ export function prepareActor(inputSd, rawItems = [], opts = {}) {
 
   // Apply Class grants to effective ranks (does not overwrite base stored ranks)
   const classItem = items.find((i) => i?.type === 'class');
-  applyClassGrants(sd, classItem);
+  applyClassGrants(sd, classItem, items);
+  if (!isNpc) syncSpellPools(sd, items);
+  if (sd.summonerId) applyEidolonGrants(sd);
 
   // Extract condition modifiers and rule elements from items
   const conditionMods = getConditionModifiers(sd.conditions);
@@ -201,7 +203,7 @@ export function prepareActor(inputSd, rawItems = [], opts = {}) {
   // 6. Class DC
   if (sd.classDC) {
     const keyAttr = ATTRIBUTE_KEYS.includes(sd.classDC.keyAttr) ? abilityMod(sd, sd.classDC.keyAttr) : 0;
-    const baseCDC = classDC(keyAttr, sd.classDC.rank || 'U', level, {
+    const baseCDC = classDC(keyAttr, sd.classDC.effectiveRank || sd.classDC.rank || 'U', level, {
       extra: num(sd.classDC.extra),
       withoutLevel,
     });
@@ -214,19 +216,27 @@ export function prepareActor(inputSd, rawItems = [], opts = {}) {
   if (sd.spellcasting) {
     const attrKey = ATTRIBUTE_KEYS.includes(sd.spellcasting.attribute) ? sd.spellcasting.attribute : 'int';
     const castMod = abilityMod(sd, attrKey);
-    const baseAtk = spellAttack(castMod, sd.spellcasting.rank || 'U', level, {
+    const castRank = sd.spellcasting.effectiveRank || sd.spellcasting.rank || 'U';
+    const baseAtk = spellAttack(castMod, castRank, level, {
       extra: num(sd.spellcasting.extra),
       withoutLevel,
     });
     const atkRes = resolveModifiers(allMods, ['spell-attack', 'attack', `${attrKey}-checks`], ruleElements.rollOptions);
     sd.spellcasting.attack = baseAtk + atkRes.total;
 
-    const baseDC = spellDC(castMod, sd.spellcasting.rank || 'U', level, {
+    const baseDC = spellDC(castMod, castRank, level, {
       extra: num(sd.spellcasting.extra),
       withoutLevel,
     });
     const dcRes = resolveModifiers(allMods, ['spell-dc', `${attrKey}-checks`], ruleElements.rollOptions);
     sd.spellcasting.dc = baseDC + dcRes.total;
+  }
+
+  // An eidolon's abilities use its summoner's spell DC
+  if (sd.summonerId && num(sd.sharedDC) && sd.spellcasting) {
+    sd.spellcasting.effectiveRank = 'T';
+    sd.spellcasting.dc = num(sd.sharedDC);
+    sd.spellcasting.attack = sd.spellcasting.dc - 10;
   }
 
   // 8. Max HP (ancestry + class + con) - drained penalty
@@ -235,9 +245,10 @@ export function prepareActor(inputSd, rawItems = [], opts = {}) {
     const ancestryHp = num(ancestryItem?.system?.hp ?? ancestryItem?.data?.hp);
     const classHp = num(classItem?.system?.hp ?? classItem?.data?.hp);
     let calculatedMax = maxHP({ ancestryHp, classHp, conMod: abilityMod(sd, 'con'), level, extra: num(sd.hp.extra) });
+    sd.derived.hpMaxWithoutDrained = calculatedMax;
 
     // Drained condition reduces max HP by level * drained value
-    const drained = num(sd.conditions?.drained);
+    const drained = num(sd.conditions?.drained?.value ?? sd.conditions?.drained);
     if (drained > 0) {
       calculatedMax = Math.max(1, calculatedMax - (drained * level));
     }

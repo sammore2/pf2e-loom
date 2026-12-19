@@ -241,6 +241,10 @@ export function readActionCost(data) {
   // Direct actions field
   const direct = readValue(data.actions);
   if (direct !== undefined && direct !== null && direct !== '') return String(direct);
+  // Compendium reactions, free actions and passives have no number, only a type
+  const actionType = String(readValue(data.actionType) || '').toLowerCase();
+  if (actionType === 'reaction' || actionType === 'free') return actionType;
+  if (actionType === 'passive') return '';
   // Spell time field (e.g. { value: "2" }, "1 to 3", "reaction", etc.)
   const time = readValue(data.time);
   if (time !== undefined && time !== null && time !== '') return String(time);
@@ -334,6 +338,13 @@ export function itemsArray(items) {
   if (Array.isArray(items)) return items;
   if (Array.isArray(items?.contents)) return items.contents;
   return [];
+}
+
+/** The server deep-merges systemData, so a removed condition only goes away when the PUT names it as `-=key`. */
+export function withRemovedConditions(before, after) {
+  const conditions = { ...(after || {}) };
+  for (const key of Object.keys(before || {})) if (!key.startsWith('-=') && !(key in conditions)) conditions[`-=${key}`] = null;
+  return conditions;
 }
 
 export async function promptLoomInput({ title, label, defaultValue = '' }) {
