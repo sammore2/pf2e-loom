@@ -26,6 +26,7 @@ import { collectRuleElements } from './rule-elements.mjs';
 import { situationalOptions } from './checks.mjs';
 import { armorRuneEffects } from './runes.mjs';
 import { aurasOn } from './battlefield.mjs';
+import { embeddedItems } from './creature-items.mjs';
 import { activeBattleForm } from './battle-form.mjs';
 import { calculateActorBulk } from './actions.mjs';
 
@@ -195,7 +196,8 @@ export function prepareActor(inputSd, rawItems = [], opts = {}) {
     const attrKey = SKILL_ABILITIES[key];
     const baseRank = entry.effectiveRank || entry.rank || 'U';
 
-    const base = skillTotal(abilityMod(sd, attrKey), baseRank, level, {
+    // A stat block gives the skill's total
+    const base = isNpc && entry.base !== undefined ? num(entry.base) : skillTotal(abilityMod(sd, attrKey), baseRank, level, {
       item: num(entry.item),
       // The armor's penalty is for Strength and Dexterity skills only
       penalty: (['str', 'dex'].includes(attrKey) ? checkPenalty : 0) + num(entry.penalty),
@@ -211,7 +213,7 @@ export function prepareActor(inputSd, rawItems = [], opts = {}) {
   // 2. Lore
   if (Array.isArray(sd.lore)) {
     for (const entry of sd.lore) {
-      const base = skillTotal(abilityMod(sd, 'int'), entry.rank || 'U', level, {
+      const base = isNpc && entry.base !== undefined ? num(entry.base) : skillTotal(abilityMod(sd, 'int'), entry.rank || 'U', level, {
         item: num(entry.item),
         penalty: 0,
         extra: num(entry.extra) + betterProficiency(['lore'], entry.rank || 'U'),
@@ -319,10 +321,10 @@ export function prepareActor(inputSd, rawItems = [], opts = {}) {
       const attrKey = ATTRIBUTE_KEYS.includes(entry.attribute) ? entry.attribute : 'int';
       const castMod = abilityMod(sd, attrKey);
       const castRank = entry.rank || 'T';
-      const baseAtk = spellAttack(castMod, castRank, level, { extra: num(entry.extra), withoutLevel });
+      const baseAtk = entry.directAttack ?? spellAttack(castMod, castRank, level, { extra: num(entry.extra), withoutLevel });
       const atkRes = resolveModifiers(allMods, ['spell-attack', 'attack', `${attrKey}-checks`], ruleElements.rollOptions);
       entry.attack = baseAtk + atkRes.total;
-      const baseDC = spellDC(castMod, castRank, level, { extra: num(entry.extra), withoutLevel });
+      const baseDC = entry.directDc ?? spellDC(castMod, castRank, level, { extra: num(entry.extra), withoutLevel });
       const dcRes = resolveModifiers(allMods, ['spell-dc', `${attrKey}-checks`], ruleElements.rollOptions);
       entry.dc = baseDC + dcRes.total;
     }
@@ -522,6 +524,7 @@ export function prepareActorRow(row) {
   }
   const sd = cloneRow.systemData;
   if (!sd) return row;
+  if (!itemsArray(cloneRow.items).length && sd.embeddedItems) cloneRow.items = embeddedItems(sd);
   normalizeCompendiumActorData(sd, cloneRow.type);
   mergeDefaults(sd, getDefaultData(cloneRow.type));
   cloneRow.avatarUrl = resolveActorPortrait(cloneRow, row);

@@ -94,6 +94,7 @@
       "persistentRemains": "Ainda ativo"
     },
     "itemTypes": {
+      "melee": "Ataque",
       "ancestry": "Ancestralidade",
       "heritage": "Herança",
       "background": "Antecedente",
@@ -112,6 +113,7 @@
       "effect": "Efeito"
     },
     "sheets": {
+      "otherSpells": "Rituais e outras magias",
       "name": "Nome",
       "level": "Nível",
       "initiative": "Iniciativa",
@@ -700,6 +702,8 @@
       "burrow": "Escavação"
     },
     "combatTools": {
+      "splashTitle": "Respingo",
+      "precisionTitle": "Precisão",
       "damageTitle": "Sofrer Dano",
       "damageLabel": "Dano e tipo (ex.: 8 fogo)",
       "damage": "Dano",
@@ -719,6 +723,8 @@
       "died": "Morto."
     },
     "spellcasting": {
+      "noUses": "Não dá para conjurar {name}: sem usos hoje.",
+      "usesCast": "Conjurou {name} (restam {remaining} de {max} hoje).",
       "cast": "Conjurar",
       "refocus": "Refocar",
       "refocusTitle": "Atividade de Refocar (restaura 1 Ponto de Foco)",

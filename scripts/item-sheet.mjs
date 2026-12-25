@@ -379,7 +379,7 @@ export class Pf2eItemSheet extends LoomHandlebarsMixin(LoomItemSheet) {
       isClass: is('class'),
       isFeat: is('feat'),
       isAction: is('action'),
-      isWeapon: is('weapon'),
+      isWeapon: is('weapon') || is('melee'),
       isArmor: is('armor'),
       isShield: is('shield'),
       isGear: is('equipment') || is('consumable'),

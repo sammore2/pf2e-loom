@@ -13,7 +13,9 @@ import { buildStrike, itemData } from './checks.mjs';
 import { rollCheck, rollSkill, rollSave, rollPerception, rollAttack, rollDamage } from './roll-engine.mjs';
 import { Pf2eItemSheet } from './item-sheet.mjs';
 import { sendChatCard } from './chat-card.mjs';
-import { actionGlyph, useItemAction } from './item-actions.mjs';
+import { actionGlyph, castSpell, useItemAction } from './item-actions.mjs';
+import { embeddedItems, strikeItems } from './creature-items.mjs';
+import { dailyPreparation } from './spellcasting.mjs';
 import { resolveItemIcon } from './item-icons.mjs';
 import { syncEidolon } from './eidolon.mjs';
 import { localize } from './i18n.mjs';
@@ -39,6 +41,70 @@ export function itemsArray(items) {
   if (Array.isArray(items)) return items;
   if (Array.isArray(items?.contents)) return items.contents;
   return [];
+}
+
+/** The items of an actor sheet's document, or the ones a compendium creature still carries in its data. */
+export function documentItems(doc) {
+  const items = itemsArray(doc?.items);
+  return items.length ? items : embeddedItems(doc?.systemData);
+}
+
+/** One attack as the stat block sheets list it. */
+export function strikeRow(preparedDoc, item) {
+  const idata = itemData(item);
+  const type = (t) => (t ? ` ${localize(`pf2e.damageTypes.${t}`, t)}` : '');
+  const extra = (idata.extraDamage || []).map((e) => ` + ${e.formula}${e.category ? ` ${localize(`pf2e.combatTools.${e.category}Title`, e.category)}` : ''}${type(e.type)}`).join('');
+  const effects = (idata.attackEffects || []).map((name) => ` + ${name}`).join('');
+  return {
+    id: item.id,
+    name: item.name,
+    imgUrl: resolveItemIcon(item),
+    atk: [0, 1, 2].map((attackIndex) => fmtMod(buildStrike(preparedDoc, item, { attackIndex }).total)),
+    damage: item.type === 'melee' ? `${idata.damage}${type(idata.damageType)}${extra}${effects}` : String(idata.damage || '').trim(),
+    traits: item.type === 'melee' ? [idata.traits.join(', '), idata.range ? `${idata.range} ft` : ''].filter(Boolean).join(' · ') : '',
+    agile: !!idata.agile || (Array.isArray(idata.traits) && idata.traits.includes('agile')),
+  };
+}
+
+export const actionRow = (i) => ({ id: i.id, name: i.name, imgUrl: resolveItemIcon(i), actions: actionGlyph(readActionCost(i.system || i.data || {}), '') });
+
+/** Runs the button of an attack or ability row; false when the action is another one. */
+export async function runItemRow(doc, action, id, target) {
+  const item = documentItems(doc).find((i) => i.id === (id || target?.closest?.('[data-id]')?.dataset?.id)) || null;
+  if (action === 'roll-attack') await rollAttack(doc, item, num(target?.dataset?.index));
+  else if (action === 'roll-damage' || action === 'roll-damage-crit') await rollDamage(doc, item, { critical: action === 'roll-damage-crit' });
+  else if (['action-use', 'action-chat', 'item-chat'].includes(action)) {
+    if (item) await useItemAction(doc, item, { apply: action === 'action-use' });
+  } else return false;
+  return true;
+}
+
+/** A creature's spells by entry, highest rank first and cantrips last, with the casts left of each. */
+export function spellGroups(sd, items) {
+  const spells = items.filter((i) => i.type === 'spell');
+  const entries = (Array.isArray(sd.extraSpellcasting) ? sd.extraSpellcasting : []).filter((e) => e?.id);
+  const row = (item) => {
+    const data = item.system || item.data || {};
+    const cantrip = (data.traits || []).includes('cantrip');
+    const rank = num(data.castRank) || num(data.rank);
+    return {
+      id: item.id, name: item.name, imgUrl: resolveItemIcon(item), cost: actionGlyph(readActionCost(data), ''), sort: cantrip ? 0 : rank,
+      rank: cantrip ? localize('pf2e.builder.cantrips', 'Cantrips') : `${localize('pf2e.sheets.rank', 'Rank')} ${rank}`,
+      left: data.uses ? `${Math.max(0, num(data.uses) - num(sd.spellUses?.[item.id]))}/${num(data.uses)}` : '',
+    };
+  };
+  const rows = (list) => list.map(row).sort((a, b) => b.sort - a.sort);
+  const groups = entries.map((e) => ({
+    name: e.name,
+    stats: `${fmtMod(num(e.attack))} · ${localize('pf2e.rolls.dc', 'DC')} ${num(e.dc)}`,
+    pools: e.type === 'focus'
+      ? [`${localize('pf2e.spellcasting.focus', 'Focus')} ${num(sd.focus?.value)}/${num(sd.focus?.max)}`]
+      : Object.entries(e.slots || {}).filter(([, s]) => num(s?.max)).map(([rank, s]) => `${localize('pf2e.sheets.rank', 'Rank')} ${rank}: ${num(s.value)}/${num(s.max)}`),
+    spells: rows(spells.filter((i) => (i.system || i.data)?.entryId === e.id)),
+  }));
+  const loose = spells.filter((i) => !entries.some((e) => e.id === (i.system || i.data)?.entryId));
+  if (loose.length) groups.push({ name: localize('pf2e.sheets.otherSpells', 'Rituals and other spells'), stats: '', pools: [], spells: rows(loose) });
+  return groups.filter((g) => g.spells.length);
 }
 
 export class Pf2eNpcSheet extends LoomHandlebarsMixin(LoomActorSheet) {
@@ -213,6 +279,11 @@ export class Pf2eNpcSheet extends LoomHandlebarsMixin(LoomActorSheet) {
       });
       return;
     }
+    if (target.dataset?.suboption) {
+      void api.put(`${this.apiRoute}/${this.document.id}`, { systemData: { rollSuboptions: { [target.dataset.suboption]: target.value } } })
+        .then(() => this._reloadDocument());
+      return;
+    }
     if (!target.name) return;
     if (target.name !== 'name' && !target.name.startsWith('sd:')) return;
     this._saveFocus();
@@ -284,26 +355,6 @@ export class Pf2eNpcSheet extends LoomHandlebarsMixin(LoomActorSheet) {
     return 'str';
   }
 
-  _weaponRow(preparedDoc, item) {
-    const idata = itemData(item);
-    let dmgFormula = String(idata.damage || '').trim();
-    if (!dmgFormula && idata.damageRolls) {
-      const rolls = Object.values(idata.damageRolls).map((r) => r.damage || r.formula).filter(Boolean);
-      dmgFormula = rolls.join(' + ');
-    }
-    const strike0 = buildStrike(preparedDoc, item, { attackIndex: 0 });
-    const strike1 = buildStrike(preparedDoc, item, { attackIndex: 1 });
-    const strike2 = buildStrike(preparedDoc, item, { attackIndex: 2 });
-    return {
-      id: item.id,
-      name: item.name,
-      imgUrl: resolveItemIcon(item),
-      atk: [fmtMod(strike0.total), fmtMod(strike1.total), fmtMod(strike2.total)],
-      damage: dmgFormula,
-      agile: !!idata.agile || (Array.isArray(idata.traits) && idata.traits.includes('agile')),
-    };
-  }
-
   async _prepareContext() {
     const context = await super._prepareContext();
     const row = this._prepared();
@@ -354,11 +405,11 @@ export class Pf2eNpcSheet extends LoomHandlebarsMixin(LoomActorSheet) {
       big: tileKeys[i] === 'ac',
     }));
 
-    const weapons = items.filter((i) => i.type === 'weapon' || i.type === 'melee')
-      .map((i) => this._weaponRow(row, i));
-    const actionItems = items.filter((i) => i.type === 'action').map((i) => ({
-      id: i.id, name: i.name, imgUrl: resolveItemIcon(i), actions: actionGlyph(readActionCost(i.system || i.data || {}), ''),
-    }));
+    const strikes = strikeItems(items);
+    const weapons = strikes.map((i) => strikeRow(row, i));
+    const gear = items.filter((i) => !strikes.includes(i) && ['weapon', 'armor', 'shield', 'equipment', 'consumable', 'ammo', 'backpack', 'kit', 'treasure'].includes(i.type))
+      .map((i) => ({ id: i.id, name: i.name, imgUrl: resolveItemIcon(i), quantity: num((i.system || i.data)?.quantity) > 1 ? `×${num((i.system || i.data).quantity)}` : '' }));
+    const actionItems = items.filter((i) => i.type === 'action').map(actionRow);
 
     // Só perícias treinadas ou melhores aparecem na ficha de NPC.
     const skills = Object.keys(SKILL_ABILITIES)
@@ -369,6 +420,7 @@ export class Pf2eNpcSheet extends LoomHandlebarsMixin(LoomActorSheet) {
         total: fmtMod(num(sd.skills?.[k]?.total)),
         rank: sd.skills?.[k]?.rank || 'U',
       }));
+    const lore = (sd.lore || []).filter((l) => l?.name).map((l) => ({ name: l.name, total: fmtMod(num(l.total)) }));
 
     return {
       ...context,
@@ -378,6 +430,11 @@ export class Pf2eNpcSheet extends LoomHandlebarsMixin(LoomActorSheet) {
       level,
       hp: { value: num(sd.hp?.value), max: num(sd.hp?.max), temp: num(sd.hp?.temp), pct: hpPct, low: hpPct < 25 },
       abilities,
+      toggles: [
+        ...['offGuard', 'cover', 'flanking'].map((option) => ({ option, label: localize(`pf2e.toggles.${option}`, option), active: Boolean(sd.rollOptions?.[option]) })),
+        ...(items.some((i) => i.type === 'shield') ? [{ option: 'self:shield:raised', label: localize('pf2e.actions.raiseShield', 'Raise a Shield'), active: Boolean(sd.rollOptions?.['self:shield:raised']) }] : []),
+        ...(sd.derived?.toggles || []),
+      ],
       conditionsActive,
       conditionOptions: CONDITIONS.map((c) => ({
         value: c.id,
@@ -389,13 +446,16 @@ export class Pf2eNpcSheet extends LoomHandlebarsMixin(LoomActorSheet) {
         ...(sd.tokenEffects || []).map((e) => ({ id: e.id, name: e.name, action: 'token-effect-remove' })),
       ],
       actionItems,
+      spellGroups: spellGroups(sd, items),
+      gear,
       skills,
+      lore,
       biography: sd.details?.biography || '',
     };
   }
 
   _findItem(id) {
-    return itemsArray(this.document?.items).find((i) => i.id === id) || null;
+    return documentItems(this.document).find((i) => i.id === id) || null;
   }
 
   // Action dispatcher for NPC sheet buttons and triggers
@@ -438,21 +498,25 @@ export class Pf2eNpcSheet extends LoomHandlebarsMixin(LoomActorSheet) {
       void rollPerception(this.document);
       return;
     }
-    if (action === 'roll-attack') {
-      const item = id ? this._findItem(id) : null;
-      void rollAttack(this.document, item, num(target?.dataset?.index));
+    if (await runItemRow(this.document, action, id, target)) return;
+    if (action === 'toggle-roll-option') {
+      const { option, active } = target.dataset;
+      await api.put(`${this.apiRoute}/${this.document.id}`, { systemData: { rollOptions: { [option]: active !== 'true' } } });
+      await this._reloadDocument();
       return;
     }
-    if (action === 'roll-damage' || action === 'roll-damage-crit') {
-      const item = id ? this._findItem(id) : null;
-      void rollDamage(this.document, item, { critical: action === 'roll-damage-crit' });
+    if (action === 'roll-lore') {
+      void rollSkill(this.document, `lore:${target?.dataset?.name || ''}`);
       return;
     }
-    if (action === 'action-use' || action === 'action-chat' || action === 'item-chat') {
-      const itemId = id || target?.dataset?.id || target?.closest?.('[data-id]')?.dataset?.id;
-      const item = itemId ? this._findItem(itemId) : null;
-      if (!item) return;
-      await useItemAction(this.document, item, { apply: action === 'action-use' });
+    if (action === 'cast-spell') {
+      if (await castSpell(this.document.id, id)) await this._reloadDocument();
+      return;
+    }
+    if (action === 'restore-spells') {
+      const { extraSpellcasting, focus, spellUses } = dailyPreparation(this.document?.systemData).systemData;
+      await api.put(`${this.apiRoute}/${this.document.id}`, { systemData: { extraSpellcasting, focus, spellUses: spellUses || {} } });
+      await this._reloadDocument();
       return;
     }
     if (action === 'item-open') {

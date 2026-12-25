@@ -28,7 +28,7 @@ const TERM_RE = new RegExp(String.raw`\b(${SETTING_TERMS.map((t) => t.replace(/\
 const stats = { entries: 0, changed: 0, paragraphsRemoved: 0, fieldsCleared: 0 };
 
 // Removes HTML paragraphs or sentences that name setting terms. Returns the cleaned string.
-function scrubText(text) {
+export function scrubText(text) {
   if (typeof text !== 'string' || !TERM_RE.test(text)) return text;
   if (/<p[\s>]/i.test(text)) {
     return text.replace(/<p[^>]*>[\s\S]*?<\/p>/gi, (block) => {
@@ -57,41 +57,43 @@ function walk(value) {
   return value;
 }
 
-fs.mkdirSync(toDir, { recursive: true });
-for (const file of fs.readdirSync(fromDir).filter((f) => f.endsWith('.sqlite')).sort()) {
-  const src = new DatabaseSync(path.join(fromDir, file), { readOnly: true });
-  const outPath = path.join(toDir, file);
-  if (fs.existsSync(outPath)) fs.rmSync(outPath);
-  const dst = new DatabaseSync(outPath);
-  const tables = src.prepare("SELECT name, sql FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'").all();
-  for (const t of tables) dst.exec(t.sql);
-  for (const t of tables) {
-    const rows = src.prepare(`SELECT * FROM ${t.name}`).all();
-    if (t.name === 'entries') {
-      const cols = src.prepare(`PRAGMA table_info(${t.name})`).all().map((c) => c.name);
-      const ins = dst.prepare(`INSERT INTO entries (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')})`);
-      dst.exec('BEGIN');
-      for (const row of rows) {
-        stats.entries++;
-        const before = JSON.stringify(row);
-        const next = { ...row };
-        if (typeof row.data === 'string') {
-          try { next.data = JSON.stringify(walk(JSON.parse(row.data))); } catch { next.data = scrubText(row.data); }
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  fs.mkdirSync(toDir, { recursive: true });
+  for (const file of fs.readdirSync(fromDir).filter((f) => f.endsWith('.sqlite')).sort()) {
+    const src = new DatabaseSync(path.join(fromDir, file), { readOnly: true });
+    const outPath = path.join(toDir, file);
+    if (fs.existsSync(outPath)) fs.rmSync(outPath);
+    const dst = new DatabaseSync(outPath);
+    const tables = src.prepare("SELECT name, sql FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'").all();
+    for (const t of tables) dst.exec(t.sql);
+    for (const t of tables) {
+      const rows = src.prepare(`SELECT * FROM ${t.name}`).all();
+      if (t.name === 'entries') {
+        const cols = src.prepare(`PRAGMA table_info(${t.name})`).all().map((c) => c.name);
+        const ins = dst.prepare(`INSERT INTO entries (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')})`);
+        dst.exec('BEGIN');
+        for (const row of rows) {
+          stats.entries++;
+          const before = JSON.stringify(row);
+          const next = { ...row };
+          if (typeof row.data === 'string') {
+            try { next.data = JSON.stringify(walk(JSON.parse(row.data))); } catch { next.data = scrubText(row.data); }
+          }
+          if (typeof row.name === 'string' && TERM_RE.test(row.name)) next.name = scrubText(row.name) || row.name;
+          if (JSON.stringify(next) !== before) stats.changed++;
+          ins.run(...cols.map((c) => next[c]));
         }
-        if (typeof row.name === 'string' && TERM_RE.test(row.name)) next.name = scrubText(row.name) || row.name;
-        if (JSON.stringify(next) !== before) stats.changed++;
-        ins.run(...cols.map((c) => next[c]));
+        dst.exec('COMMIT');
+      } else if (rows.length) {
+        const cols = src.prepare(`PRAGMA table_info(${t.name})`).all().map((c) => c.name);
+        const ins = dst.prepare(`INSERT INTO ${t.name} (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')})`);
+        dst.exec('BEGIN');
+        for (const row of rows) ins.run(...cols.map((c) => row[c]));
+        dst.exec('COMMIT');
       }
-      dst.exec('COMMIT');
-    } else if (rows.length) {
-      const cols = src.prepare(`PRAGMA table_info(${t.name})`).all().map((c) => c.name);
-      const ins = dst.prepare(`INSERT INTO ${t.name} (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')})`);
-      dst.exec('BEGIN');
-      for (const row of rows) ins.run(...cols.map((c) => row[c]));
-      dst.exec('COMMIT');
     }
+    src.close();
+    dst.close();
   }
-  src.close();
-  dst.close();
+  console.log(JSON.stringify(stats));
 }
-console.log(JSON.stringify(stats));

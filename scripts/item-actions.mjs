@@ -418,7 +418,7 @@ export async function useItemAction(actor, item, { apply = false } = {}) {
     type: localize(`pf2e.itemTypes.${itemType}`, 'Action'),
     desc: `${lead}${lead ? '\n' : ''}${readDescription(data.description)}`,
     // Spells roll from their cast card, which knows the rank they were cast at
-    extraHtml: itemType === 'weapon'
+    extraHtml: ['weapon', 'melee'].includes(itemType)
       ? renderSpellSaveBar({ actorId: actor.id, itemId: item.id, kind: 'weapon', hasAttack: true, hasDamage: true, targets: '' })
       : renderItemButtons(row, item, { effectsOnly: itemType === 'spell' }),
   });
@@ -461,14 +461,15 @@ export async function castSpell(actorId, itemId, { castRank: wantedRank = 0, slo
   const baseRank = spellRank(sdata);
   const warn = (msg) => window.Loom?.showToast?.(msg, 'warning');
 
-  let castRank = Math.max(baseRank, num(wantedRank));
+  let castRank = Math.max(baseRank, num(wantedRank) || num(sdata.castRank));
   let used = null;
   const entryId = sdata.entryId;
   const extraEntry = entryId && Array.isArray(sd.extraSpellcasting)
     ? sd.extraSpellcasting.find((e) => e?.id === entryId)
     : null;
   const entryType = extraEntry?.type || sd.spellcasting?.type;
-  if (isCantrip || isFocus) castRank = Math.max(baseRank, Math.ceil(num(sd.level) / 2));
+  if (sdata.uses || (sdata.atWill && !isCantrip)) { /* cast at the rank the stat block gives */ }
+  else if (isCantrip || isFocus) castRank = Math.max(baseRank, num(extraEntry?.autoRank) || Math.ceil(num(sd.level) / 2));
   else if (entryType === 'prepared' && !extraEntry) {
     const ranks = slot ? [num(slot.rank)] : Object.keys(sd.preparedSlots || {}).map(Number).sort((a, b) => a - b);
     for (const rank of ranks) {
@@ -489,7 +490,9 @@ export async function castSpell(actorId, itemId, { castRank: wantedRank = 0, slo
   const opts = { rank: castRank, isFocus, isCantrip, entryId };
   const validation = validateSpellCast(sd, item, opts);
   if (!validation.canCast) {
-    warn(validation.reason === 'insufficient-focus'
+    warn(validation.reason === 'no-uses'
+      ? localize('pf2e.spellcasting.noUses', 'Cannot cast {name}: no uses left today.', { name: item.name })
+      : validation.reason === 'insufficient-focus'
       ? localize('pf2e.spellcasting.insufficientFocus', 'Cannot cast {name}: Not enough Focus Points.', { name: item.name })
       : localize('pf2e.spellcasting.slotDepleted', 'Cannot cast {name}: No Rank {rank} spell slots remaining.', { name: item.name, rank: castRank }));
     return false;
@@ -498,10 +501,13 @@ export async function castSpell(actorId, itemId, { castRank: wantedRank = 0, slo
   if (cost === null) return false;
 
   const { systemData: paid, resourceType } = consumeSpellResource(sd, item, opts);
-  let note = localize('pf2e.spellcasting.cantripCast', 'Cast Cantrip {name}.', { name: item.name });
+  let note = isCantrip
+    ? localize('pf2e.spellcasting.cantripCast', 'Cast Cantrip {name}.', { name: item.name })
+    : localize('pf2e.spellcasting.castSuccess', 'Cast {name} (Rank {rank}).', { name: item.name, rank: castRank });
   if (resourceType !== 'none') {
     const change = resourceType === 'focus'
       ? { focus: paid.focus }
+      : resourceType === 'uses' ? { spellUses: paid.spellUses }
       : extraEntry ? { extraSpellcasting: paid.extraSpellcasting } : { spellSlots: paid.spellSlots };
     if (used) {
       const list = paid.preparedSlots[used.rank];
@@ -510,7 +516,9 @@ export async function castSpell(actorId, itemId, { castRank: wantedRank = 0, slo
     }
     await api.put(`/actors/${encodeURIComponent(actor.id)}`, { systemData: change });
     const paidPool = extraEntry ? paid.extraSpellcasting?.find((e) => e?.id === entryId)?.slots : paid.spellSlots;
-    note = resourceType === 'focus'
+    note = resourceType === 'uses'
+      ? localize('pf2e.spellcasting.usesCast', 'Cast {name} ({remaining} of {max} left today).', { name: item.name, remaining: num(sdata.uses) - num(paid.spellUses[item.id]), max: num(sdata.uses) })
+      : resourceType === 'focus'
       ? localize('pf2e.spellcasting.focusCast', 'Cast Focus Spell {name} (1 Focus Point spent, {remaining} remaining).', { name: item.name, remaining: num(paid.focus?.value) })
       : localize('pf2e.spellcasting.slotCast', 'Cast {name} using Rank {rank} slot ({remaining} slots remaining).', { name: item.name, rank: castRank, remaining: num(paidPool?.[castRank]?.value) });
   }

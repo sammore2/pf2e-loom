@@ -188,8 +188,8 @@ export function cleanDescriptionText(text) {
     .replace(/@Check\[[^\]]*type:([a-zA-Z]+)[^\]]*dc:(\d+)[^\]]*\]/gi, (_, t, dc) => `DC ${dc} ${t}`)
     .replace(/@Check\[[^\]]+\]\{([^}]+)\}/g, (_, g) => g)
     .replace(/@Check\[[^\]]+\]/g, '')
-    .replace(/@Damage\[[^\]]+\]\{([^}]+)\}/g, (_, g) => g)
-    .replace(/@Damage\[([^\]]+)\]/g, (_, g) => g)
+    .replace(/@Damage\[(?:[^[\]]|\[[^\]]*\])+\]\{([^}]+)\}/g, (_, g) => g)
+    .replace(/@Damage\[((?:[^[\]]|\[[^\]]*\])+)\]/g, (_, g) => g.split('|')[0].replace(/\[([^\]]*)\]/g, (m, types) => ` ${types.replace(/,/g, ' ')}`))
     .replace(/@Template\[[^\]]+\]\{([^}]+)\}/g, (_, g) => g)
     .replace(/@Template\[[^\]]+\]/g, '')
     .replace(/<hr\s*\/?>/gi, '\n---\n')
@@ -265,6 +265,9 @@ export function normalizeItemData(raw, type = 'equipment') {
   const data = { ...raw };
 
   // 1. Description: unwrap { value: "..." }
+  // The @ tags become chat buttons, so the text that still has them is kept
+  const source = data.description?.value ?? data.description;
+  if (typeof source === 'string' && /@(Check|Damage|UUID)\[|\[\[\/act /.test(source)) data.descriptionSource = source;
   if (data.description && typeof data.description === 'object') {
     data.description = readDescription(data.description);
   } else if (data.details?.description && !data.description) {

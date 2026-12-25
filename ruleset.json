@@ -65,6 +65,7 @@
     "feat",
     "action",
     "weapon",
+    "melee",
     "armor",
     "shield",
     "equipment",

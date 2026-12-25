@@ -398,11 +398,17 @@ export function buildDamage(actor, item, { critical = false, thrown = false, isR
   const typedDice = [];
   const persistent = [];
   const baseType = idata.damageType || '';
+  const splashRolls = [];
   const addDice = (dice, type, isPersistent = false) => {
     if (isPersistent) persistent.push({ formula: dice, type });
     else if (type && type !== 'precision' && baseType && type !== baseType) typedDice.push({ formula: dice, type });
     else extraNormalDice.push(dice);
   };
+  // The other damage of a stat block's attack
+  for (const e of idata.extraDamage || []) {
+    if (e.category === 'splash') splashRolls.push(e.formula);
+    else addDice(e.formula, e.type, e.category === 'persistent');
+  }
   const known = new Set([...options, ...derivedRollOptions(sd)]);
   const ignores = new Set();
   let splashDice = false;
@@ -456,7 +462,10 @@ export function buildDamage(actor, item, { critical = false, thrown = false, isR
 
   const traits = (idata.traits || []).map(String);
   const traitDie = (name) => Number(traits.find((t) => t.startsWith(`${name}-d`))?.split('-d')[1]) || 0;
-  if (critical && !isNpcDirect) {
+  // A stat block may write the number of deadly dice (deadly-2d8)
+  const written = traits.find((t) => /^deadly-\d+d\d+$/.test(t))?.slice(7);
+  if (critical && written) extraCritDice.push(written);
+  if (critical && (!isNpcDirect || item?.type === 'melee')) {
     // Fatal turns every weapon die into its size and adds one; deadly adds dice, more with better striking runes
     const fatal = traitDie('fatal');
     if (fatal) {
@@ -511,6 +520,7 @@ export function buildDamage(actor, item, { critical = false, thrown = false, isR
   const diceCount = Number(dmgFormula.match(/^(\d+)d/)?.[1]) || 1;
   const splash = isNpcDirect ? 0 : num(readValue(idata.splashDamage)) + (splashDice ? diceCount : 0);
   if (splash > 0) formula = `${formula} + ${splash}`;
+  if (splashRolls.length) formula = `${formula} + ${splashRolls.join(' + ')}`;
 
   const extra = [...new Set(typedDice.map((d) => d.type))].map((type) => {
     const dice = typedDice.filter((d) => d.type === type).map((d) => d.formula).join(' + ');

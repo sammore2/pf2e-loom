@@ -94,6 +94,7 @@
       "persistentRemains": "Still active"
     },
     "itemTypes": {
+      "melee": "Attack",
       "ancestry": "Ancestry",
       "heritage": "Heritage",
       "background": "Background",
@@ -112,6 +113,7 @@
       "effect": "Effect"
     },
     "sheets": {
+      "otherSpells": "Rituals and other spells",
       "name": "Name",
       "level": "Level",
       "initiative": "Initiative",
@@ -700,6 +702,8 @@
       "burrow": "Burrow"
     },
     "combatTools": {
+      "splashTitle": "Splash",
+      "precisionTitle": "Precision",
       "damageTitle": "Take Damage",
       "damageLabel": "Damage and type (e.g. 8 fire)",
       "damage": "Damage",
@@ -719,6 +723,8 @@
       "died": "Dead."
     },
     "spellcasting": {
+      "noUses": "Cannot cast {name}: no uses left today.",
+      "usesCast": "Cast {name} ({remaining} of {max} left today).",
       "cast": "Cast",
       "refocus": "Refocus",
       "refocusTitle": "Refocus activity (restores 1 Focus Point)",

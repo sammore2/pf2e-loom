@@ -7,6 +7,8 @@ import { SKILL_ABILITIES } from './config.mjs';
 import { selectedTokenIds } from './battlefield.mjs';
 import { chooseFrom } from './eidolon.mjs';
 import { rollCheck, rollSkill } from './roll-engine.mjs';
+import { prepareActorRow } from './prepare-data.mjs';
+import { actionRow, documentItems, runItemRow, strikeRow } from './npc-sheet.mjs';
 import { localize } from './i18n.mjs';
 
 function num(v) {
@@ -54,7 +56,14 @@ export class Pf2eVehicleSheet extends LoomHandlebarsMixin(LoomActorSheet) {
     const bt = num(hpObj.brokenThreshold) || Math.floor(hpMax / 2);
     const hpPct = hpMax > 0 ? Math.max(0, Math.min(100, Math.round((hpVal / hpMax) * 100))) : 0;
 
+    const items = documentItems(doc);
+    const weapons = items.filter((i) => i.type === 'melee').map((i) => strikeRow(prepareActorRow({ ...doc, systemData: sd, items }), i));
+    const actionItems = items.filter((i) => i.type === 'action').map(actionRow);
+
     return {
+      weapons,
+      actionItems,
+      hasRows: weapons.length + actionItems.length > 0,
       name: (doc.name && doc.name !== 'undefined') ? doc.name : '',
       avatarUrl: resolveActorPortrait(doc),
       level,
@@ -138,7 +147,7 @@ export class Pf2eVehicleSheet extends LoomHandlebarsMixin(LoomActorSheet) {
   async _reloadDocument() {
     if (!this.document?.id) return;
     try {
-      const updated = await api.get(`${this.apiRoute}/${this.document.id}`);
+      const updated = await api.get(`${this.apiRoute}/${this.document.id}${this._apiRouteOverride ? '' : '?populate=true'}`);
       if (updated) {
         if (updated.data && !updated.systemData) updated.systemData = updated.data;
         this.document = updated;
@@ -174,6 +183,7 @@ export class Pf2eVehicleSheet extends LoomHandlebarsMixin(LoomActorSheet) {
   }
 
   async onAction(action, id, target) {
+    if (await runItemRow(this.document, action, id, target)) return;
     if (action === 'pick-portrait') {
       window.Loom?.openAssetPicker?.({
         type: 'image',

@@ -63,6 +63,35 @@
     </div>
   </section>
 
+  {{#if hasRows}}
+  <section class="tat-block tat-strikes">
+    <h3 class="tat-label">{{localize "pf2e.sheets.strikes"}}</h3>
+    {{#each weapons}}
+    <div class="tat-strike" data-id="{{id}}">
+      <div class="tat-strike-head">
+        <span class="pf2e-icon-cost"><img src="{{imgUrl}}" alt="" onerror="this.style.display='none'" /></span>
+        <span class="tat-strike-name" title="{{traits}}">{{name}}</span>
+      </div>
+      <div class="tat-ladder">
+        <button type="button" class="tat-rung" data-action="roll-attack" data-id="{{id}}" data-index="0" title="{{localize "pf2e.sheets.attackN.0"}}">{{atk.[0]}}</button>
+        <button type="button" class="tat-rung" data-action="roll-attack" data-id="{{id}}" data-index="1" title="{{localize "pf2e.sheets.attackN.1"}}">{{atk.[1]}}</button>
+        <button type="button" class="tat-rung" data-action="roll-attack" data-id="{{id}}" data-index="2" title="{{localize "pf2e.sheets.attackN.2"}}">{{atk.[2]}}</button>
+      </div>
+      <div class="tat-strike-damage">
+        <button type="button" class="tat-roll" data-action="roll-damage" data-id="{{id}}" title="{{localize "pf2e.sheets.damage"}}"><i class="fa-solid fa-burst"></i> {{damage}}</button>
+        <button type="button" class="tat-roll tat-crit" data-action="roll-damage-crit" data-id="{{id}}" title="{{localize "pf2e.sheets.crit"}}">×2</button>
+      </div>
+    </div>
+    {{/each}}
+    {{#each actionItems}}
+    <div class="tat-actionrow" data-id="{{id}}">
+      <button type="button" class="pf2e-icon-cost" data-action="action-use" data-id="{{id}}" title="{{localize "pf2e.actions.use"}}"><img src="{{imgUrl}}" alt="" onerror="this.style.display='none'" />{{#if actions}}<span class="pf2e-cost-mark">{{actions}}</span>{{/if}}</button>
+      <button type="button" class="tat-link" data-action="action-chat" data-id="{{id}}" title="{{localize "pf2e.sheets.sendToChat"}}">{{name}}</button>
+    </div>
+    {{/each}}
+  </section>
+  {{/if}}
+
   {{!-- Desativar (Disable) --}}
   <section class="tat-block">
     <h3 class="tat-label"><i class="fa-solid fa-wrench"></i> {{localize "pf2e.hazard.disable"}} <button type="button" class="tat-icon" data-action="post-text" data-key="disable" title="{{localize "pf2e.hazard.disable"}}"><i class="fa-solid fa-message"></i></button></h3>

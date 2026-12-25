@@ -16,14 +16,20 @@ export function spellRank(sdata) {
  * @param {Record<string, any>} actorSd
  * @param {Record<string, any>} spellItem
  * @param {{ rank?: number, isFocus?: boolean, isCantrip?: boolean }} [opts]
- * @returns {{ canCast: boolean, reason?: string, resourceType: 'none' | 'focus' | 'slot' | 'innate' }}
+ * @returns {{ canCast: boolean, reason?: string, resourceType: 'none' | 'focus' | 'slot' | 'uses' }}
  */
 export function validateSpellCast(actorSd, spellItem, opts = {}) {
   const sdata = spellItem?.system ?? spellItem?.data ?? {};
   const isCantrip = opts.isCantrip ?? (sdata.traits || []).includes('cantrip') ?? (sdata.rank === 0);
   const isFocus = opts.isFocus ?? (sdata.traits || []).includes('focus');
 
-  if (isCantrip) {
+  // A creature's innate and prepared spells count their own uses
+  if (sdata.uses) {
+    return num(actorSd?.spellUses?.[spellItem.id]) < num(sdata.uses)
+      ? { canCast: true, resourceType: 'uses' }
+      : { canCast: false, reason: 'no-uses', resourceType: 'uses' };
+  }
+  if (isCantrip || sdata.atWill) {
     return { canCast: true, resourceType: 'none' };
   }
 
@@ -66,6 +72,11 @@ export function consumeSpellResource(inputSd, spellItem, opts = {}) {
   }
 
   const sd = JSON.parse(JSON.stringify(inputSd || {}));
+
+  if (validation.resourceType === 'uses') {
+    sd.spellUses = { ...sd.spellUses, [spellItem.id]: num(sd.spellUses?.[spellItem.id]) + 1 };
+    return { systemData: sd, consumed: true, resourceType: 'uses' };
+  }
 
   if (validation.resourceType === 'focus') {
     sd.focus = sd.focus || { value: 1, max: 1 };
@@ -169,6 +180,9 @@ export function dailyPreparation(inputSd) {
       }
     }
   }
+
+  // Restore the uses of a creature's spells (zero, not removed: the server merges)
+  for (const id of Object.keys(sd.spellUses || {})) sd.spellUses[id] = 0;
 
   // Restore Focus
   if (sd.focus) {

@@ -183,6 +183,7 @@ export function getDefaultData(type) {
       };
 
     case 'weapon':
+    case 'melee':
       return {
         ...defaultBaseItem(),
         damage: '1d6',

@@ -7,6 +7,7 @@ import { registerTrackerHooks } from './scripts/tracker-hooks.mjs';
 import { registerEidolonHooks } from './scripts/eidolon.mjs';
 import { registerCompanionHooks } from './scripts/companion.mjs';
 import { registerFamiliarHooks } from './scripts/familiar.mjs';
+import { registerCreatureHooks } from './scripts/creature-items.mjs';
 import { registerTokenConditionHooks } from './scripts/token-conditions.mjs';
 import { registerSettings } from './scripts/settings.mjs';
 import { getDefaultData } from './scripts/schema.mjs';
@@ -50,7 +51,7 @@ SystemRegistry.register(defineSystem({
   title: 'PF2E',
   version: '0.1.0',
   actorTypes: ['character', 'npc', 'group', 'hazard', 'familiar', 'vehicle'],
-  itemTypes: ['ancestry', 'heritage', 'background', 'class', 'feat', 'action', 'weapon', 'armor', 'shield', 'equipment', 'consumable', 'spell', 'formula', 'effect', 'ammo', 'backpack', 'kit', 'treasure'],
+  itemTypes: ['ancestry', 'heritage', 'background', 'class', 'feat', 'action', 'weapon', 'melee', 'armor', 'shield', 'equipment', 'consumable', 'spell', 'formula', 'effect', 'ammo', 'backpack', 'kit', 'treasure'],
   tileTests,
   getDefaultData,
   getSheetSchema,
@@ -63,7 +64,7 @@ SystemRegistry.register(defineSystem({
     const item = (actor.items || []).find((i) => i && String(i.id) === String(itemId))
       ?? await window.Loom?.api?.get?.(`/items/${encodeURIComponent(itemId)}`).catch(() => null);
     if (!item) return;
-    if (item.type === 'weapon') return rollAttack(actor, item, 0);
+    if (item.type === 'weapon' || item.type === 'melee') return rollAttack(actor, item, 0);
     if (item.type === 'spell') return castSpell(actor.id, item.id);
     return useItemAction(actor, item, { apply: true });
   },
@@ -93,6 +94,7 @@ registerTrackerHooks();
 registerEidolonHooks();
 registerCompanionHooks();
 registerFamiliarHooks();
+registerCreatureHooks();
 registerTokenConditionHooks();
 window.Loom.LoomHooks.on('combatTurn', (combat) => {
   void tickEndedTurnConditions(combat);

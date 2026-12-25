@@ -86,13 +86,37 @@
     </div>
   </section>
 
+  <section class="tat-block pf2e-toggles-block">
+    <div class="pf2e-toggles-bar">
+      <span class="tat-label"><i class="fa-solid fa-crosshairs"></i> {{localize "pf2e.toggles.title"}}:</span>
+      <div class="pf2e-toggle-chips">
+        {{#each toggles}}
+        <span class="pf2e-suboption-toggle">
+          {{#if alwaysActive}}
+          <span class="tat-label">{{label}}</span>
+          {{else}}
+          <button type="button" class="tat-pill-btn pf2e-toggle-btn{{#if active}} is-active{{/if}}" data-action="toggle-roll-option" data-option="{{option}}" data-active="{{#if active}}true{{else}}false{{/if}}">
+            <i class="fa-solid {{#if active}}fa-circle-check{{else}}fa-circle{{/if}}"></i> {{label}}
+          </button>
+          {{/if}}
+          {{#if suboptions.length}}
+          <select class="tat-in" data-suboption="{{option}}" aria-label="{{label}}">
+            {{#each suboptions}}<option value="{{value}}"{{#if selected}} selected{{/if}}>{{label}}</option>{{/each}}
+          </select>
+          {{/if}}
+        </span>
+        {{/each}}
+      </div>
+    </div>
+  </section>
+
   <section class="tat-block tat-strikes">
     <h3 class="tat-label">{{localize "pf2e.sheets.strikes"}}</h3>
     {{#each weapons}}
     <div class="tat-strike" data-id="{{id}}">
       <div class="tat-strike-head">
         <span class="pf2e-icon-cost"><img src="{{imgUrl}}" alt="" onerror="this.style.display='none'" /><span class="pf2e-cost-mark">◆</span></span>
-        <button type="button" class="tat-strike-name" data-action="item-open" data-id="{{id}}">{{name}}</button>
+        <button type="button" class="tat-strike-name" data-action="item-open" data-id="{{id}}" title="{{traits}}">{{name}}</button>
         {{#if agile}}<span class="tat-tag">{{localize "pf2e.sheets.agile"}}</span>{{/if}}
         <button type="button" class="tat-icon" data-action="item-delete" data-id="{{id}}" title="×"><i class="fa-solid fa-trash"></i></button>
       </div>
@@ -124,6 +148,37 @@
     </div>
   </section>
 
+  {{#if spellGroups}}
+  <section class="tat-block">
+    <h3 class="tat-label">{{localize "pf2e.sheets.tabs.spells"}} <button type="button" class="tat-icon" data-action="restore-spells" title="{{localize "pf2e.spellcasting.dailyPrepTitle"}}"><i class="fa-solid fa-moon"></i></button></h3>
+    {{#each spellGroups}}
+    <div class="tat-id-line"><b>{{name}}</b> <span>{{stats}}</span> {{#each pools}}<span class="tat-tag">{{this}}</span> {{/each}}</div>
+    {{#each spells}}
+    <div class="tat-actionrow" data-id="{{id}}">
+      <button type="button" class="pf2e-icon-cost" data-action="cast-spell" data-id="{{id}}" title="{{localize "pf2e.spellcasting.cast"}}"><img src="{{imgUrl}}" alt="" onerror="this.style.display='none'" />{{#if cost}}<span class="pf2e-cost-mark">{{cost}}</span>{{/if}}</button>
+      <button type="button" class="tat-link" data-action="action-chat" data-id="{{id}}" title="{{localize "pf2e.sheets.sendToChat"}}">{{name}}</button>
+      <span class="tat-tag">{{rank}}</span>
+      {{#if left}}<span class="tat-tag">{{left}}</span>{{/if}}
+      <button type="button" class="tat-btn-xs" data-action="cast-spell" data-id="{{id}}"><i class="fa-solid fa-wand-sparkles"></i> {{localize "pf2e.spellcasting.cast"}}</button>
+    </div>
+    {{/each}}
+    {{/each}}
+  </section>
+  {{/if}}
+
+  {{#if gear}}
+  <section class="tat-block">
+    <h3 class="tat-label">{{localize "pf2e.itemTypes.equipment"}}</h3>
+    {{#each gear}}
+    <div class="tat-actionrow" data-id="{{id}}">
+      <span class="pf2e-icon-cost"><img src="{{imgUrl}}" alt="" onerror="this.style.display='none'" /></span>
+      <button type="button" class="tat-link" data-action="item-open" data-id="{{id}}">{{name}} {{quantity}}</button>
+      <button type="button" class="tat-icon" data-action="item-delete" data-id="{{id}}" title="×"><i class="fa-solid fa-trash"></i></button>
+    </div>
+    {{/each}}
+  </section>
+  {{/if}}
+
   {{#if effects}}
   <section class="tat-block">
     <h3 class="tat-label">{{localize "pf2e.sheets.tabs.effects"}}</h3>
@@ -145,6 +200,13 @@
         <span class="tat-rank rank-{{rank}}"><span class="tat-seal" title="{{localize (concat "pf2e.ranks." rank)}}">{{rank}}</span></span>
         <button type="button" class="tat-skill-roll" data-action="roll-skill" data-key="{{key}}">
           <span class="tat-skill-name">{{localize labelKey}}</span><b>{{total}}</b>
+        </button>
+      </div>
+      {{/each}}
+      {{#each lore}}
+      <div class="tat-skill">
+        <button type="button" class="tat-skill-roll" data-action="roll-lore" data-name="{{name}}">
+          <span class="tat-skill-name">{{localize "pf2e.skills.lore"}}: {{name}}</span><b>{{total}}</b>
         </button>
       </div>
       {{/each}}

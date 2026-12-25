@@ -139,6 +139,8 @@ const priorityOf = (rule, fallback) => {
  *   rollOptions: string[]
  * }}
  */
+const GEAR = new Set(['weapon', 'armor', 'shield', 'equipment', 'consumable', 'ammo', 'backpack', 'kit', 'treasure']);
+
 export function collectRuleElements(rawItems = [], initialRollOptions = [], actorSd = null) {
   const items = Array.isArray(rawItems) ? rawItems : [];
   const optionsSet = new Set(
@@ -162,6 +164,8 @@ export function collectRuleElements(rawItems = [], initialRollOptions = [], acto
       const name = String(item.name || '').replace(/^(spell effect|effect|stance):\s*/i, '');
       optionsSet.add(`self:effect:${name.toLowerCase().replace(/['’]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}`);
     }
+    // The numbers of a stat block already count its gear
+    if (actorSd?.isDirect && GEAR.has(item.type)) continue;
     const rules = extractRules(item);
     for (let i = 0; i < rules.length; i++) {
       const rule = rules[i];
@@ -172,6 +176,8 @@ export function collectRuleElements(rawItems = [], initialRollOptions = [], acto
   }
 
   // Phase 1: RollOption elements feed the option set used by predicates. Repeated so options can depend on each other.
+  // Some options of a stat block start switched on
+  const isOn = (rule) => (actorSd?.rollOptions?.[rule.option.trim()] ?? (Boolean(actorSd?.isDirect) && rule.value === true)) === true;
   const isRollOption = (rule) => rule.key === 'RollOption' && typeof rule.option === 'string' && rule.option.trim() !== '';
   // A toggle with suboptions (e.g. an action cost) adds its option and `option:value` for the chosen suboption.
   const isSuboptionRule = (rule) => isRollOption(rule) && rule.toggleable && Array.isArray(rule.suboptions) && rule.suboptions.length > 0;
@@ -181,7 +187,7 @@ export function collectRuleElements(rawItems = [], initialRollOptions = [], acto
       for (const { rule } of ruleEntries) {
         if (!isRollOption(rule) || isSuboptionRule(rule)) continue;
         const option = rule.option.trim();
-        if (rule.toggleable && !rule.alwaysActive && actorSd?.rollOptions?.[option] !== true) continue;
+        if (rule.toggleable && !rule.alwaysActive && !isOn(rule)) continue;
         if (!optionsSet.has(option) && evaluatePredicate(rule.predicate, optionsSet)) {
           optionsSet.add(option);
           added = true;
@@ -222,7 +228,7 @@ export function collectRuleElements(rawItems = [], initialRollOptions = [], acto
     }
     if (suboptions.length === 0) continue;
     const alwaysActive = live.some((rule) => rule.alwaysActive === true);
-    const active = alwaysActive || actorSd?.rollOptions?.[option] === true;
+    const active = alwaysActive || live.some(isOn);
     const storedValue = actorSd?.rollSuboptions?.[option];
     const chosen = suboptions.find((s) => s.value === storedValue) ?? suboptions[0];
     chosen.selected = true;
@@ -250,7 +256,7 @@ export function collectRuleElements(rawItems = [], initialRollOptions = [], acto
     if (option.includes('{')) continue;
     if (!evaluatePredicate(rule.predicate, optionsSet)) continue;
     const label = typeof rule.label === 'string' && rule.label !== '' && !rule.label.startsWith('PF2E.') ? rule.label : item.name;
-    toggles.push({ option, label: label || option, active: actorSd?.rollOptions?.[option] === true, alwaysActive: false, suboptions: [] });
+    toggles.push({ option, label: label || option, active: isOn(rule), alwaysActive: false, suboptions: [] });
   }
 
   // Target marks: one toggle per distinct slug whose predicate passes (a mark listed by two items appears once).
