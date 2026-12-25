@@ -58,14 +58,17 @@ async function baseRoll({ label, modifier = 0, actor = null, dc = null, rollType
   if (!choice) return null;
 
   const totalBonus = num(modifier) + num(choice.situational);
-  // RollTwice rules that answer this roll's selectors, combined with the dialog's Fortune/Misfortune
+  // RollTwice, Note, and SubstituteRoll rules that answer this roll's selectors
   const items = Array.isArray(actor?.items) ? actor.items : [];
   const wanted = new Set(rollSelectors(extraMeta, rollType));
-  const rollTwice = items.length && rollType !== 'initiative'
-    ? collectRuleElements(items, actorData(actor).derived?.rollOptions || [], actorData(actor)).rollTwice
-      .filter((r) => r.selectors.some((s) => s === 'all' || wanted.has(s)))
-    : [];
-  const diceExpr = rollDiceExpr(choice.rollType, rollTwice);
+  const collected = items.length && rollType !== 'initiative'
+    ? collectRuleElements(items, actorData(actor).derived?.rollOptions || [], actorData(actor))
+    : null;
+  const matchesSelector = (r) => r.selectors.some((s) => s === 'all' || wanted.has(s));
+  const rollTwice = collected ? collected.rollTwice.filter(matchesSelector) : [];
+  const matchedNotes = collected ? collected.notes.filter(matchesSelector) : [];
+  const sub = collected ? collected.substituteRolls.find(matchesSelector) : null;
+  const diceExpr = sub ? String(sub.value) : rollDiceExpr(choice.rollType, rollTwice);
 
   const formula = totalBonus !== 0 ? `${diceExpr} + ${totalBonus}` : diceExpr;
 
@@ -81,6 +84,8 @@ async function baseRoll({ label, modifier = 0, actor = null, dc = null, rollType
   if (finalDC !== null && finalDC !== undefined) meta.dc = finalDC;
   if (choice.situational) meta.situational = choice.situational;
   if (rollTwice.length) meta.rollTwice = rollTwice.map(({ keep, source }) => ({ keep, source }));
+  if (sub) meta.substituted = sub.label;
+  if (matchedNotes.length) meta.notes = matchedNotes.map(({ text, outcome, source }) => ({ text, outcome, source }));
 
   // Degree adjustments travel with the roll; the chat card applies them. Initiative has no degree.
   if (items.length && rollType !== 'initiative') {
@@ -309,30 +314,36 @@ export async function rollSpellDamage(actor, spellItem, { castRank = null, criti
 
   if (dmgParts.length === 0) return null;
 
-  let fullFormula = dmgParts.map((p) => p.formula).join(' + ');
-  if (critical) fullFormula = `2 * (${fullFormula})`;
+  const fullFormula = critical
+    ? `2 * (${dmgParts.map((p) => p.formula).join(' + ')})`
+    : dmgParts.map((p) => p.formula).join(' + ');
 
   const label = `${heal ? localize('pf2e.chat.rollHealing', 'Healing') : localize('pf2e.combatTools.damage', 'Damage')}: ${spellItem.name || 'Spell'}${critical ? ' (Critical)' : ''}`;
 
   if (window.Loom?.dispatchRoll) {
-    window.Loom.dispatchRoll({
-      formula: fullFormula,
-      actorId: actor?.id,
-      mode: 'public',
-      meta: {
-        label,
-        system: 'pf2e',
-        rollType: 'spellDamage',
-        critical: !!critical,
-        itemId: spellItem.id,
-        castRank: heightened.castRank,
-        damageTypes: dmgParts.map((p) => p.type),
-        // shortcut: multi-type spell damage is applied as its first type; split per type when the roll card keeps per-type totals
-        damageType: dmgParts[0].type,
-        // A save spell hurts each target by its own save result (see trackSpellSaves), so it is never applied in full here.
-        ...(heightened.defense?.save && !heal ? { castKey, ts: Date.now() } : autoApplyMeta(targetIds)),
-      },
-    });
+    const partsToDispatch = !heal && dmgParts.length > 1
+      ? dmgParts
+      : [{ formula: dmgParts.map((p) => p.formula).join(' + '), type: dmgParts[0].type }];
+    for (const part of partsToDispatch) {
+      const formula = critical ? `2 * (${part.formula})` : part.formula;
+      window.Loom.dispatchRoll({
+        formula,
+        actorId: actor?.id,
+        mode: 'public',
+        meta: {
+          label: partsToDispatch.length > 1 ? `${label} (${part.type})` : label,
+          system: 'pf2e',
+          rollType: 'spellDamage',
+          critical: !!critical,
+          itemId: spellItem.id,
+          castRank: heightened.castRank,
+          damageTypes: [part.type],
+          damageType: part.type,
+          // A save spell hurts each target by its own save result (see trackSpellSaves), so it is never applied in full here.
+          ...(heightened.defense?.save && !heal ? { castKey, ts: Date.now() } : autoApplyMeta(targetIds)),
+        },
+      });
+    }
   }
   return { formula: fullFormula, parts: dmgParts };
 }

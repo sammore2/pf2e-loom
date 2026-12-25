@@ -60,18 +60,42 @@
     </section>
     {{/if}}
 
-    {{!-- 3. Feat Selection (if applicable) --}}
-    {{#if hasFeatChoice}}
+    {{!-- 3. Feat Selections (one section per feat type granted at this level) --}}
+    {{#each featSlots}}
     <section class="tat-block levelup-step-section">
       <div class="levelup-step-title">
-        <i class="fa-solid fa-award"></i> {{featCategoryLabel}}
+        <i class="fa-solid fa-award"></i> {{label}}
       </div>
       <div class="levelup-feat-search-wrap">
-        <input type="text" class="tat-in levelup-feat-search" placeholder="{{localize "pf2e.browser.searchPlaceholder"}}" value="{{searchQuery}}" data-action="filter-feats" />
+        <input type="text" class="tat-in levelup-feat-search" placeholder="{{localize "pf2e.browser.searchPlaceholder"}}" value="{{searchQuery}}" data-action="filter-feats" data-slot="{{key}}" />
       </div>
       <div class="levelup-feats-list">
         {{#each feats}}
-        <div class="levelup-feat-row{{#if isSelected}} is-selected{{/if}}" data-action="select-feat" data-id="{{id}}">
+        <div class="levelup-feat-row{{#if isSelected}} is-selected{{/if}}" data-action="select-feat" data-id="{{id}}" data-slot="{{slotKey}}">
+          <span class="feat-name">{{name}}</span>
+          <button type="button" class="tat-btn-xs feat-select-btn">
+            {{#if isSelected}}<i class="fa-solid fa-check"></i> {{localize "pf2e.sheets.selected"}}{{else}}{{localize "pf2e.sheets.choose"}}{{/if}}
+          </button>
+        </div>
+        {{else}}
+        <div class="tat-empty"><i class="fa-solid fa-box-open"></i> {{localize "pf2e.browser.noResults"}}</div>
+        {{/each}}
+      </div>
+    </section>
+    {{/each}}
+
+    {{!-- 4. Optional New Spells (for spellcasters) --}}
+    {{#if isCaster}}
+    <section class="tat-block levelup-step-section">
+      <div class="levelup-step-title">
+        <i class="fa-solid fa-wand-magic-sparkles"></i> {{localize "pf2e.tabs.spells"}}
+      </div>
+      <div class="levelup-feat-search-wrap">
+        <input type="text" class="tat-in levelup-feat-search" placeholder="{{localize "pf2e.browser.searchPlaceholder"}}" value="{{spellSearchQuery}}" data-action="filter-spells" />
+      </div>
+      <div class="levelup-feats-list">
+        {{#each spells}}
+        <div class="levelup-feat-row{{#if isSelected}} is-selected{{/if}}" data-action="toggle-spell" data-id="{{id}}">
           <span class="feat-name">{{name}}</span>
           <button type="button" class="tat-btn-xs feat-select-btn">
             {{#if isSelected}}<i class="fa-solid fa-check"></i> {{localize "pf2e.sheets.selected"}}{{else}}{{localize "pf2e.sheets.choose"}}{{/if}}

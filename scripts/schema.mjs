@@ -45,6 +45,7 @@ function defaultActor() {
     perception: { rank: 'U', extra: 0, total: 0 },
     classDC: { keyAttr: '', rank: 'U', extra: 0, value: 10 },
     spellcasting: { attribute: 'int', rank: 'U', extra: 0, attack: 0, dc: 10 },
+    extraSpellcasting: [],
     initiative: { skill: 'perception', extra: 0 },
     hp: { value: 10, max: 10, temp: 0, extra: 0 },
     heroPoints: { value: 1, max: 3 },

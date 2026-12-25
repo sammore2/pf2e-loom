@@ -386,6 +386,26 @@ describe('Chat Card — Natural d20 Extraction & Degrees of Success', () => {
     assert.equal(puts['/cast/c2'], 8, 'critical failure: double of 6, applied once the damage arrived');
   });
 
+  it('trackSpellSaves applies multiple damage types independently against immunities', async () => {
+    const { trackSpellSaves } = await import('../scripts/chat-card.mjs');
+    let hp = 30;
+    global.window = {
+      Loom: {
+        user: { isGM: true },
+        api: {
+          get: async (p) => ({ id: p.split('/')[2], name: p, isLinked: false, systemData: { hp: { value: hp, max: 30, temp: 0 }, immunities: ['fire'] } }),
+          put: async (_p, b) => { hp = b.systemData.hp.value; },
+        },
+      },
+    };
+    await trackSpellSaves({ total: 10, meta: { rollType: 'spellDamage', castKey: 'KM', damageType: 'fire', ts: Date.now() } });
+    await trackSpellSaves({ total: 8, meta: { rollType: 'spellDamage', castKey: 'KM', damageType: 'spirit', ts: Date.now() } });
+    await trackSpellSaves(saveRoll(15, 10, { castKey: 'KM', saverId: 'c_imm' }));
+    delete global.window;
+    // Failure (x1): 10 fire is immune (0), 8 spirit applies (30 - 8 = 22)
+    assert.equal(hp, 22);
+  });
+
   it('sendChatCard normalizes PF2e object traits ({ value: [...] }) without [object Object]', async () => {
     const { sendChatCard } = await import('../scripts/chat-card.mjs');
     let postedHtml = '';

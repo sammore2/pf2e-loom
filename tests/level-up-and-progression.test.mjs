@@ -2,8 +2,10 @@
 // Unit tests for progression tables, level-up choices, character advancement, and prepared spell slots.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { DatabaseSync } from 'node:sqlite';
 import {
   CLASS_HP,
+  CLASSES_WITH_LEVEL_1_FEAT,
   STANDARD_PROGRESSION,
   ROGUE_PROGRESSION,
   ATTRIBUTE_BOOST_LEVELS,
@@ -27,6 +29,20 @@ test('Progression Tables — Core Classes and Progression', async (t) => {
     assert.equal(CLASS_HP.wizard, 6);
     assert.equal(CLASS_HP.sorcerer, 6);
     assert.equal(CLASS_HP.witch, 6);
+  });
+
+  await t.test('every class in packs-orc/classes.sqlite matches CLASS_HP and CLASSES_WITH_LEVEL_1_FEAT', () => {
+    const db = new DatabaseSync(new URL('../packs-orc/classes.sqlite', import.meta.url), { readOnly: true });
+    const rows = db.prepare('SELECT name, data FROM entries').all();
+    db.close();
+    assert.ok(rows.length >= 27);
+    for (const row of rows) {
+      const data = JSON.parse(row.data);
+      const slug = String(data.slug || row.name).toLowerCase();
+      assert.equal(CLASS_HP[slug], data.hp, `${row.name} HP mismatch`);
+      const hasLvl1 = Array.isArray(data.classFeatLevels?.value) && data.classFeatLevels.value.includes(1);
+      assert.equal(CLASSES_WITH_LEVEL_1_FEAT.has(slug), hasLvl1, `${row.name} level 1 feat mismatch`);
+    }
   });
 
   await t.test('ATTRIBUTE_BOOST_LEVELS marks levels 5, 10, 15, 20', () => {
@@ -112,6 +128,26 @@ test('Progression — levelUpCharacter logic', async (t) => {
     // New HP = 8 + (10 + 3) * 5 = 73 HP (gain of 73 - 44 = 29)
     assert.equal(result.systemData.hp.max, 73);
     assert.equal(result.systemData.hp.value, 73);
+  });
+
+  await t.test('accepts multiple featItems at even levels (e.g. class feat + skill feat)', () => {
+    const result = levelUpCharacter({ level: 1, hp: { value: 18, max: 18 }, abilities: { con: { value: 2 } } }, {
+      classItem: { name: 'Fighter', system: { hp: 10 } },
+      ancestryItem: { name: 'Human', system: { hp: 8 } },
+      featItems: [
+        { name: 'Sudden Charge', system: {} },
+        { name: 'Intimidating Glare', system: {} },
+      ],
+      spellItems: [
+        { name: 'Fireball', system: { rank: 3 } },
+      ],
+    });
+    assert.equal(result.newLevel, 2);
+    assert.deepEqual(result.itemsToCreate.map((i) => `${i.type}:${i.name}`), [
+      'feat:Sudden Charge',
+      'feat:Intimidating Glare',
+      'spell:Fireball',
+    ]);
   });
 });
 

@@ -147,4 +147,54 @@ test('Rule Elements — FlatModifier extraction', async (t) => {
     assert.equal(res.modifiers[0].type, 'status');
     assert.equal(res.modifiers[0].label, 'Heroism Bonus');
   });
+
+  await t.test('collectRuleElements collects Immunity, DexterityModifierCap, Note, MartialProficiency, and SubstituteRoll', () => {
+    const items = [
+      {
+        name: 'Ironblood',
+        type: 'feat',
+        system: {
+          rules: [
+            { key: 'Immunity', type: 'poison' },
+            { key: 'DexterityModifierCap', value: 1 },
+            { key: 'Note', selector: 'saving-throw', text: 'Bonus vs @UUID[Compendium.pf2e.spells.Item.1]{Poison}', outcome: ['success'] },
+            { key: 'MartialProficiency', value: 2, definition: ['item:trait:gnome'] },
+            { key: 'SubstituteRoll', selector: 'athletics', value: 10, label: 'Assurance' },
+          ],
+        },
+      },
+    ];
+    const res = collectRuleElements(items);
+    assert.deepEqual(res.immunities, ['poison']);
+    assert.equal(res.dexCap, 1);
+    assert.equal(res.notes.length, 1);
+    assert.equal(res.notes[0].text, 'Bonus vs Poison');
+    assert.deepEqual(res.notes[0].outcome, ['success']);
+    assert.equal(res.martialProficiencies[0].rank, 'E');
+    assert.equal(res.substituteRolls[0].value, 10);
+  });
+
+  await t.test('collects DamageAlteration, ActiveEffectLike HP, SpecialResource, EphemeralEffect, and Aura', () => {
+    const items = [
+      {
+        name: 'Toughness & Aura',
+        type: 'feat',
+        system: {
+          rules: [
+            { key: 'ActiveEffectLike', path: 'system.attributes.hp.max', mode: 'add', value: '@actor.level' },
+            { key: 'DamageAlteration', selector: 'strike-damage', property: 'dice-faces', mode: 'upgrade', value: 'd8' },
+            { key: 'SpecialResource', slug: 'panache', max: 1 },
+            { key: 'EphemeralEffect', selector: 'attack-roll', uuid: 'Compendium.pf2e.feat-effects.Item.1' },
+            { key: 'Aura', radius: 10, slug: 'marshal-aura' },
+          ],
+        },
+      },
+    ];
+    const res = collectRuleElements(items, [], { level: 5 });
+    assert.equal(res.hpBonus, 5);
+    assert.equal(res.damageAlterations.length, 1);
+    assert.equal(res.specialResources[0].slug, 'panache');
+    assert.equal(res.ephemeralEffects.length, 1);
+    assert.equal(res.auras[0].radius, 10);
+  });
 });

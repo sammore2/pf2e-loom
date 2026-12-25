@@ -2,7 +2,7 @@
 // Pure character creation and level-up logic for Pathfinder 2e Remaster.
 import { ATTRIBUTE_KEYS, SKILL_ABILITIES } from './config.mjs';
 import { maxHP } from './rules.mjs';
-import { getProgressionChoicesForLevel } from './progression-tables.mjs';
+import { CLASS_HP, getProgressionChoicesForLevel } from './progression-tables.mjs';
 
 function num(v) {
   const n = Number(v);
@@ -188,7 +188,8 @@ export function buildInitialCharacter(actorSd, choices = {}) {
   // 4. Hit Points
   const adata = choices.ancestryItem?.system ?? choices.ancestryItem?.data ?? {};
   const ancestryHp = num(adata.hp) || 8;
-  const classHp = num(cdata.hp) || 8;
+  const classSlug = String(cdata.slug || choices.classItem?.name || '').trim().toLowerCase();
+  const classHp = num(cdata.hp) || CLASS_HP[classSlug] || 8;
   const conMod = num(sd.abilities.con?.value);
   const hpTotal = maxHP({ ancestryHp, classHp, conMod, level: 1 });
   sd.hp = {
@@ -299,7 +300,8 @@ export function levelUpCharacter(actorSd, opts = {}) {
   // 4. Recalculate Hit Points
   const cdata = opts.classItem?.system ?? opts.classItem?.data ?? {};
   const adata = opts.ancestryItem?.system ?? opts.ancestryItem?.data ?? {};
-  const classHp = num(cdata.hp) || 8;
+  const classSlug = String(cdata.slug || opts.classItem?.name || '').trim().toLowerCase();
+  const classHp = num(cdata.hp) || CLASS_HP[classSlug] || 8;
   const ancestryHp = num(adata.hp) || 8;
   const conMod = num(sd.abilities.con?.value);
   const oldMax = num(sd.hp?.max) || 10;
@@ -314,12 +316,23 @@ export function levelUpCharacter(actorSd, opts = {}) {
 
   // 5. Items to create
   const itemsToCreate = [];
-  if (opts.featItem) {
+  const feats = Array.isArray(opts.featItems) ? opts.featItems : (opts.featItem ? [opts.featItem] : []);
+  for (const featItem of feats) {
+    if (!featItem) continue;
     itemsToCreate.push({
-      name: opts.featItem.name,
+      name: featItem.name,
       type: 'feat',
-      imgUrl: opts.featItem.imgUrl || opts.featItem.img || '',
-      data: opts.featItem.system || opts.featItem.data || {},
+      imgUrl: featItem.imgUrl || featItem.img || '',
+      data: featItem.system || featItem.data || {},
+    });
+  }
+  for (const spellItem of (Array.isArray(opts.spellItems) ? opts.spellItems : [])) {
+    if (!spellItem) continue;
+    itemsToCreate.push({
+      name: spellItem.name,
+      type: 'spell',
+      imgUrl: spellItem.imgUrl || spellItem.img || '',
+      data: spellItem.system || spellItem.data || {},
     });
   }
 

@@ -7,7 +7,7 @@ import { evaluateValue } from './formula.mjs';
 import { buildRuleContext, collectRuleElements, extractRules } from './rule-elements.mjs';
 import { activeBattleForm } from './battle-form.mjs';
 import { readStrikes, strikeChoices } from './strike-actions.mjs';
-import { applyChoices, choiceLabel, pendingChoices } from './choice-sets.mjs';
+import { applyChoices, choiceLabel, collectGrantedUuids, pendingChoices } from './choice-sets.mjs';
 import { prepareActorRow } from './prepare-data.mjs';
 import { consumeSpellResource, heightenSpell, spellRank, validateSpellCast } from './spellcasting.mjs';
 import { chooseCost, findTurn, spendActions } from './turn-actions.mjs';
@@ -283,7 +283,44 @@ async function dropOtherStances(actorId, uuid) {
   }
 }
 
-const GRANT_PICK = /^\{item\|flags\.(?:system|pf2e)\.rulesSelections\.([\w$-]+)\}$/;
+/** Resolves ChoiceSet rules on an item about to be added to an actor, and collects any Compendium GrantItem UUIDs. */
+export async function resolveItemChoices(actor, entry) {
+  const prepared = prepareActorRow({ ...actor, items: itemsArray(actor?.items) });
+  const sd = prepared.systemData;
+  const picks = {};
+  const uuids = {};
+  const pending = pendingChoices(entry, { items: itemsArray(actor?.items), sd });
+  if (pending.length) {
+    const { chooseFrom } = await import('./eidolon.mjs');
+    for (const { flag, choices } of pending) {
+      const labels = choices.map((c) => localize(`pf2e.skills.${c.value}`, choiceLabel(c)));
+      // Equal labels (two owned weapons of one name) get " (2)", " (3)" so the picked name maps back to its choice
+      const seen = new Map();
+      const names = labels.map((l) => {
+        const n = (seen.get(l) || 0) + 1;
+        seen.set(l, n);
+        return n > 1 ? `${l} (${n})` : l;
+      });
+      const chosen = await chooseFrom(localize('pf2e.actions.chooseOption', 'Choose an option for {name}', { name: entry.name }), names);
+      if (!names.includes(chosen)) return { cancelled: true, data: entry.data || {}, grantUuids: [], sd };
+      const picked = choices[names.indexOf(chosen)];
+      picks[flag] = picked.value;
+      uuids[flag] = picked.uuid;
+    }
+  }
+  const rawData = entry.data || entry.system || {};
+  const data = applyChoices(rawData, picks, entry.name);
+  const grantUuids = collectGrantedUuids(data, uuids, sd.derived?.rollOptions || [], rawData);
+  return { cancelled: false, data, grantUuids, sd };
+}
+
+/** Adds each granted Compendium UUID to an actor, stopping at depth 3 to prevent cycles. */
+export async function applyCompendiumGrants(actorId, grantUuids, depth = 0) {
+  if (depth >= 3 || !Array.isArray(grantUuids) || !grantUuids.length) return;
+  for (const uuid of grantUuids) {
+    await addCompendiumItem(actorId, uuid, depth + 1);
+  }
+}
 
 /** Adds a compendium entry to an actor's sheet once, with the temporary Hit Points it grants. */
 export async function addCompendiumItem(actorId, uuid, depth = 0) {
@@ -297,35 +334,15 @@ export async function addCompendiumItem(actorId, uuid, depth = 0) {
     return false;
   }
   if (itemsArray(actor.items).some((i) => i.type === entry.type && i.name === entry.name)) {
-    toast('pf2e.actions.alreadyOnSheet', '{name} is already on the sheet.', { name: entry.name });
+    if (depth === 0) toast('pf2e.actions.alreadyOnSheet', '{name} is already on the sheet.', { name: entry.name });
     return true;
   }
-  const sd = prepareActorRow(actor).systemData;
-  const picks = {};
-  const uuids = {};
-  const pending = pendingChoices(entry, { items: itemsArray(actor.items), sd });
-  if (pending.length) {
-    const { chooseFrom } = await import('./eidolon.mjs');
-    for (const { flag, choices } of pending) {
-      const labels = choices.map((c) => localize(`pf2e.skills.${c.value}`, choiceLabel(c)));
-      // Equal labels (two owned weapons of one name) get " (2)", " (3)" so the picked name maps back to its choice
-      const seen = new Map();
-      const names = labels.map((l) => {
-        const n = (seen.get(l) || 0) + 1;
-        seen.set(l, n);
-        return n > 1 ? `${l} (${n})` : l;
-      });
-      const chosen = await chooseFrom(localize('pf2e.actions.chooseOption', 'Choose an option for {name}', { name: entry.name }), names);
-      if (!names.includes(chosen)) return false;
-      const picked = choices[names.indexOf(chosen)];
-      picks[flag] = picked.value;
-      uuids[flag] = picked.uuid;
-    }
-  }
-  const resolved = { ...entry, data: applyChoices(entry.data || {}, picks, entry.name) };
+  const { cancelled, data, grantUuids, sd } = await resolveItemChoices(actor, entry);
+  if (cancelled) return false;
+  const resolved = { ...entry, data };
   let added = false;
   try {
-    await api.post(`/actors/${encodeURIComponent(actor.id)}/items`, { name: entry.name, type: entry.type, imgUrl: entry.imgUrl || '', data: resolved.data });
+    await api.post(`/actors/${encodeURIComponent(actor.id)}/items`, { name: entry.name, type: entry.type, imgUrl: entry.imgUrl || '', data });
     added = true;
     const ctx = buildRuleContext(sd, resolved);
     const formTemp = activeBattleForm([resolved], sd.derived?.rollOptions, sd)?.tempHP ?? 0;
@@ -333,11 +350,7 @@ export async function addCompendiumItem(actorId, uuid, depth = 0) {
     // Temporary HP does not stack: the higher amount stays.
     if (temp > num(sd.hp?.temp)) await api.put(`/actors/${encodeURIComponent(actor.id)}`, { systemData: { hp: { temp } } });
     toast('pf2e.actions.addedToSheet', '{name} added to {actor}.', { name: entry.name, actor: actor.name }, 'success');
-    // A GrantItem of the picked entry (`{item|flags.system.rulesSelections.<flag>}`) adds that entry too.
-    for (const rule of extractRules(entry.data || {})) {
-      const flag = String(rule?.uuid ?? '').match(GRANT_PICK)?.[1];
-      if (rule?.key === 'GrantItem' && uuids[flag] && depth < 3) await addCompendiumItem(actor.id, uuids[flag], depth + 1);
-    }
+    await applyCompendiumGrants(actor.id, grantUuids, depth);
   } catch (err) {
     console.warn('[pf2e] Could not add the item to the actor:', err);
     toast('pf2e.actions.addFailed', 'No permission to change {actor}.', { actor: actor.name }, 'warning');
@@ -429,8 +442,13 @@ export async function castSpell(actorId, itemId, { castRank: wantedRank = 0, slo
 
   let castRank = Math.max(baseRank, num(wantedRank));
   let used = null;
+  const entryId = sdata.entryId;
+  const extraEntry = entryId && Array.isArray(sd.extraSpellcasting)
+    ? sd.extraSpellcasting.find((e) => e?.id === entryId)
+    : null;
+  const entryType = extraEntry?.type || sd.spellcasting?.type;
   if (isCantrip || isFocus) castRank = Math.max(baseRank, Math.ceil(num(sd.level) / 2));
-  else if (sd.spellcasting?.type === 'prepared') {
+  else if (entryType === 'prepared' && !extraEntry) {
     const ranks = slot ? [num(slot.rank)] : Object.keys(sd.preparedSlots || {}).map(Number).sort((a, b) => a - b);
     for (const rank of ranks) {
       const index = slot ? num(slot.index) : (sd.preparedSlots[rank] || []).findIndex((s) => s?.spellId === item.id && !s.expended);
@@ -447,7 +465,7 @@ export async function castSpell(actorId, itemId, { castRank: wantedRank = 0, slo
     castRank = used.rank;
   }
 
-  const opts = { rank: castRank, isFocus, isCantrip };
+  const opts = { rank: castRank, isFocus, isCantrip, entryId };
   const validation = validateSpellCast(sd, item, opts);
   if (!validation.canCast) {
     warn(validation.reason === 'insufficient-focus'
@@ -461,23 +479,27 @@ export async function castSpell(actorId, itemId, { castRank: wantedRank = 0, slo
   const { systemData: paid, resourceType } = consumeSpellResource(sd, item, opts);
   let note = localize('pf2e.spellcasting.cantripCast', 'Cast Cantrip {name}.', { name: item.name });
   if (resourceType !== 'none') {
-    const change = resourceType === 'focus' ? { focus: paid.focus } : { spellSlots: paid.spellSlots };
+    const change = resourceType === 'focus'
+      ? { focus: paid.focus }
+      : extraEntry ? { extraSpellcasting: paid.extraSpellcasting } : { spellSlots: paid.spellSlots };
     if (used) {
       const list = paid.preparedSlots[used.rank];
       list[used.index].expended = true;
       change.preparedSlots = { [used.rank]: list };
     }
     await api.put(`/actors/${encodeURIComponent(actor.id)}`, { systemData: change });
+    const paidPool = extraEntry ? paid.extraSpellcasting?.find((e) => e?.id === entryId)?.slots : paid.spellSlots;
     note = resourceType === 'focus'
       ? localize('pf2e.spellcasting.focusCast', 'Cast Focus Spell {name} (1 Focus Point spent, {remaining} remaining).', { name: item.name, remaining: num(paid.focus?.value) })
-      : localize('pf2e.spellcasting.slotCast', 'Cast {name} using Rank {rank} slot ({remaining} slots remaining).', { name: item.name, rank: castRank, remaining: num(paid.spellSlots?.[castRank]?.value) });
+      : localize('pf2e.spellcasting.slotCast', 'Cast {name} using Rank {rank} slot ({remaining} slots remaining).', { name: item.name, rank: castRank, remaining: num(paidPool?.[castRank]?.value) });
   }
   if (!free) await spendActions(actor, cost);
 
   const heightened = heightenSpell(sdata, castRank);
   const save = heightened.defense?.save;
   const stat = save ? String(save.statistic || 'fortitude').toLowerCase() : '';
-  const dc = num(sd.spellcasting?.dc) || 10 + num(sd.spellcasting?.attack);
+  const activeEntry = extraEntry || sd.spellcasting;
+  const dc = num(activeEntry?.dc) || 10 + num(activeEntry?.attack);
   const damage = spellDamageParts(heightened);
   const healing = spellDamageParts(heightened, true);
   const typeLabel = (type) => localize(`pf2e.damageTypes.${type}`, type);
@@ -539,8 +561,15 @@ export async function runItemButton(btn) {
     const { api } = window.Loom;
     const actor = await api.get(`/actors/${encodeURIComponent(actorId)}?populate=true`).catch(() => null);
     // Read again from the stored sheet: the button's dataset is not trusted for the value
-    const option = actor ? classActionOptions({ name }, prepareActorRow(actor).systemData)?.options.find((o) => o.key === optionKey) : null;
-    if (!actor || !option) return toast('pf2e.actions.effectMissing', 'Could not load this from the compendium.', {}, 'warning');
+    const baseOption = actor ? classActionOptions({ name }, prepareActorRow(actor).systemData)?.options.find((o) => o.key === optionKey) : null;
+    if (!actor || !baseOption) return toast('pf2e.actions.effectMissing', 'Could not load this from the compendium.', {}, 'warning');
+    const option = { ...baseOption };
+    if (optionKey === 'mortalWeakness') {
+      const tid = currentTargetIds()[0];
+      const loaded = tid ? await loadHolder(tid).catch(() => null) : null;
+      const targetWeaknesses = loaded ? Object.values(prepareActorRow(loaded.holder).systemData?.derived?.weaknesses || {}).map(Number).filter(Number.isFinite) : [];
+      if (targetWeaknesses.length) option.value = Math.max(...targetWeaknesses);
+    }
     const entry = classEffectItem(`${name} (${localize(`pf2e.classActions.${optionKey}`, optionKey)})`, option);
     try {
       for (const old of itemsArray(actor.items).filter((i) => i.type === entry.type && i.name.startsWith(`Effect: ${name} (`))) await api.delete(`/items/${old.id}`);

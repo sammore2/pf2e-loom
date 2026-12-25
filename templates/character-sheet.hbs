@@ -973,6 +973,9 @@
             </div>
           </div>
           <div class="pf2e-spell-rest-actions">
+            <button type="button" class="tat-btn-xs" data-action="add-spell-entry" title="{{localize "pf2e.spellcasting.addEntry"}}">
+              <i class="fa-solid fa-plus"></i> {{localize "pf2e.spellcasting.addEntry"}}
+            </button>
             <button type="button" class="tat-btn-xs" data-action="refocus" title="{{localize "pf2e.spellcasting.refocusTitle"}}">
               <i class="fa-solid fa-diamond"></i> {{localize "pf2e.spellcasting.refocus"}}
             </button>
@@ -1053,6 +1056,12 @@
             {{#each castRanks}}<option value="{{this}}">{{localize "pf2e.sheets.rank"}} {{this}}</option>{{/each}}
           </select>
           {{/if}}
+          {{#if ../hasExtraSpellcasting}}
+          <select class="tat-select tat-select-sm" data-action="set-spell-entry" data-id="{{id}}" title="{{localize "pf2e.spellcasting.primaryEntry"}}">
+            <option value="">{{localize "pf2e.spellcasting.primaryEntry"}}</option>
+            {{#each entryOptions}}<option value="{{id}}"{{#if selected}} selected{{/if}}>{{label}}</option>{{/each}}
+          </select>
+          {{/if}}
           <button type="button" class="tat-btn-xs tat-cast-btn" data-action="cast-spell" data-id="{{id}}" title="{{localize "pf2e.spellcasting.cast"}}">
             <i class="fa-solid fa-wand-magic-sparkles"></i> {{localize "pf2e.spellcasting.cast"}}
           </button>
@@ -1061,6 +1070,23 @@
         </div>
         {{/each}}
         {{/if}}
+      </section>
+      {{/each}}
+      {{#each extraSpellcasting}}
+      <section class="tat-block pf2e-extra-spellcasting-block" data-entry-id="{{id}}">
+        <div class="tat-label tat-label-row">
+          <span>{{label}} ({{tradition}} · {{type}} · ATK {{attackFmt}} / CD {{dc}})</span>
+          <button type="button" class="tat-icon" data-action="remove-spell-entry" data-entry-id="{{id}}" title="{{localize "pf2e.sheets.delete"}}"><i class="fa-solid fa-trash"></i></button>
+        </div>
+        <div class="tat-inline-slots" style="display:flex;flex-wrap:wrap;gap:6px;margin-top:4px;">
+          {{#each slotsList}}
+          <span class="tat-slots">R{{rank}}:
+            <button type="button" class="tat-icon-btn tat-slot-btn" data-action="extra-slot-expend" data-entry-id="{{../id}}" data-rank="{{rank}}">−</button>
+            {{value}}/{{max}}
+            <button type="button" class="tat-icon-btn tat-slot-btn" data-action="extra-slot-recover" data-entry-id="{{../id}}" data-rank="{{rank}}">+</button>
+          </span>
+          {{/each}}
+        </div>
       </section>
       {{/each}}
       <button type="button" class="tat-add" data-action="item-create" data-type="spell"><i class="fa-solid fa-plus"></i> {{localize "pf2e.sheets.addSpell"}}</button>

@@ -265,6 +265,12 @@ export function renderPf2eRollCard(roll, esc) {
   // Critical specialization of the weapon group applies on a critical hit only
   if (evaluation.degree === 'critSuccess' && meta.critSpec) degreeHtml += `<div class="pf2e-roll-breakdown-note">★ ${safeEsc(meta.critSpec)}</div>`;
 
+  // Note rule elements matching this roll (filtered by outcome if a degree was evaluated)
+  for (const n of roll?.meta?.notes || []) {
+    if (n.outcome?.length && evaluation.degree && !n.outcome.includes(evaluation.degree)) continue;
+    degreeHtml += `<div class="pf2e-roll-breakdown-note">📝 ${safeEsc(n.text)}</div>`;
+  }
+
   // Basic save: the card states how much of the damage this target takes
   let basicNote = '';
   if (meta.isSpellSave && meta.basic && evaluation.degree) {
@@ -703,17 +709,18 @@ async function applySaveDamage(damage, save) {
 export async function trackSpellSaves(roll) {
   const m = roll?.meta;
   if (typeof window === 'undefined' || !m?.castKey || !window.Loom?.user?.isGM || Date.now() - num(m.ts) > 60000) return;
-  const state = spellCasts.get(m.castKey) || { damage: null, pending: [] };
+  const state = spellCasts.get(m.castKey) || { damages: [], saves: [] };
   spellCasts.set(m.castKey, state);
   if (String(m.rollType).toLowerCase() === 'spelldamage') {
-    state.damage = { total: Math.floor(num(roll.total)), type: String(m.damageType || 'untyped').toLowerCase() };
-    for (const save of state.pending.splice(0)) await applySaveDamage(state.damage, save);
+    const dmg = { total: Math.floor(num(roll.total)), type: String(m.damageType || 'untyped').toLowerCase() };
+    state.damages.push(dmg);
+    for (const save of state.saves) await applySaveDamage(dmg, save);
   } else if (m.isSpellSave && m.basic && m.saverId) {
     const degree = evaluateRollDegree(roll).degree;
     if (!degree) return;
     const save = { saverId: m.saverId, degree };
-    if (state.damage) await applySaveDamage(state.damage, save);
-    else state.pending.push(save);
+    state.saves.push(save);
+    for (const dmg of state.damages) await applySaveDamage(dmg, save);
   }
 }
 

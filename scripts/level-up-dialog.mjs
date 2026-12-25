@@ -5,47 +5,43 @@ import { LoomHandlebarsMixin, BaseWindow, api, windowManager } from '/_loom/sdk/
 import { localize } from './i18n.mjs';
 import { ATTRIBUTE_KEYS, SKILL_ABILITIES } from './config.mjs';
 import { fmtMod } from './utils.mjs';
-import { getProgressionChoicesForLevel, SKILL_RANK_MIN_LEVEL } from './progression-tables.mjs';
+import { CASTERS, CLASS_HP, getProgressionChoicesForLevel, SKILL_RANK_MIN_LEVEL } from './progression-tables.mjs';
 import { levelUpCharacter } from './character-builder.mjs';
 import { sendChatCard } from './chat-card.mjs';
+import { applyCompendiumGrants, resolveItemChoices } from './item-actions.mjs';
 
 const RULESET_OWNER = 'pf2e';
 let _featsCache = null;
+let _spellsCache = null;
 
-async function loadCompendiumFeats() {
-  if (_featsCache) return _featsCache;
+async function loadCompendiumEntries(filterFn) {
   try {
     const sources = await api.get('/compendium/sources');
-    const owned = (Array.isArray(sources) ? sources : []).filter((s) => s.ownerName === RULESET_OWNER);
-    const featSources = owned.filter((s) => {
-      const sid = String(s.sourceId || '').toLowerCase();
-      return sid.includes('feats');
-    });
-
+    const owned = (Array.isArray(sources) ? sources : []).filter((s) => s.ownerName === RULESET_OWNER && filterFn(String(s.sourceId || '').toLowerCase()));
     const list = [];
-    await Promise.all(featSources.map(async (source) => {
+    await Promise.all(owned.map(async (source) => {
       try {
         const res = await api.get(`/compendium/sources/${encodeURIComponent(source.sourceId)}/entries`);
-        const entries = (res?.entries ?? []).map((e) => ({
-          id: `${source.sourceId}::${e.id}`,
-          sourceId: source.sourceId,
-          entryId: e.id,
-          name: e.name,
-          type: e.type,
-          imgUrl: e.imgUrl,
-        }));
-        list.push(...entries);
+        for (const e of (res?.entries ?? [])) {
+          list.push({ id: `${source.sourceId}::${e.id}`, sourceId: source.sourceId, entryId: e.id, name: e.name, type: e.type, imgUrl: e.imgUrl });
+        }
       } catch (err) {
-        console.warn(`[PF2E LevelUp] Could not load feats from ${source.sourceId}:`, err);
+        console.warn(`[PF2E LevelUp] Could not load entries from ${source.sourceId}:`, err);
       }
     }));
-
-    _featsCache = list;
     return list;
   } catch (err) {
-    console.error('[PF2E LevelUp] Could not load feats compendium:', err);
+    console.error('[PF2E LevelUp] Could not load compendium:', err);
     return [];
   }
+}
+
+async function loadCompendiumFeats() {
+  return _featsCache ||= await loadCompendiumEntries((sid) => sid.includes('feats'));
+}
+
+async function loadCompendiumSpells() {
+  return _spellsCache ||= await loadCompendiumEntries((sid) => sid.includes('spells'));
 }
 
 async function fetchFullItem(itemRef) {
@@ -78,8 +74,10 @@ export class Pf2eLevelUpDialog extends LoomHandlebarsMixin(BaseWindow) {
   _items = [];
   _selectedBoosts = new Set();
   _selectedSkill = '';
-  _selectedFeat = null;
-  _searchQuery = '';
+  _selectedFeats = {};
+  _searchBySlot = {};
+  _selectedSpells = new Map();
+  _spellSearchQuery = '';
 
   constructor(props = {}) {
     super({
@@ -122,9 +120,8 @@ export class Pf2eLevelUpDialog extends LoomHandlebarsMixin(BaseWindow) {
 
     const classItem = this._items.find((i) => i.type === 'class');
     const ancestryItem = this._items.find((i) => i.type === 'ancestry');
-    const classSlug = String(classItem?.name || '').toLowerCase();
-    const cdata = classItem?.system ?? classItem?.data ?? {};
-    const classHp = Number(cdata.hp) || 8;
+    const classSlug = String(cdata.slug || classItem?.name || '').trim().toLowerCase();
+    const classHp = Number(cdata.hp) || CLASS_HP[classSlug] || 8;
     const conMod = Number(sd.abilities?.con?.value) || 0;
     const hpGain = Math.max(1, classHp + conMod);
 
@@ -176,25 +173,34 @@ export class Pf2eLevelUpDialog extends LoomHandlebarsMixin(BaseWindow) {
       }
     }
 
-    // Feats
-    const hasFeatChoice = perks.classFeat || perks.skillFeat || perks.generalFeat || perks.ancestryFeat;
-    let featCategoryLabel = '';
-    if (perks.classFeat) featCategoryLabel = localize('pf2e.itemTypes.feat', 'Talento de Classe');
-    else if (perks.skillFeat) featCategoryLabel = localize('pf2e.featCategories.skill', 'Talento de Perícia');
-    else if (perks.generalFeat) featCategoryLabel = localize('pf2e.featCategories.general', 'Talento Geral');
-    else if (perks.ancestryFeat) featCategoryLabel = localize('pf2e.featCategories.ancestry', 'Talento de Ancestralidade');
+    // Feats: build one slot per feat type granted at this level (e.g. Class Feat + Skill Feat at even levels)
+    const slotDefs = [
+      perks.classFeat && { key: 'classFeat', label: localize('pf2e.itemTypes.feat', 'Talento de Classe') },
+      perks.skillFeat && { key: 'skillFeat', label: localize('pf2e.featCategories.skill', 'Talento de Perícia') },
+      perks.generalFeat && { key: 'generalFeat', label: localize('pf2e.featCategories.general', 'Talento Geral') },
+      perks.ancestryFeat && { key: 'ancestryFeat', label: localize('pf2e.featCategories.ancestry', 'Talento de Ancestralidade') },
+    ].filter(Boolean);
 
-    let featList = [];
-    if (hasFeatChoice) {
-      const allFeats = await loadCompendiumFeats();
-      const q = this._searchQuery.toLowerCase().trim();
-      featList = allFeats
+    const allFeats = slotDefs.length ? await loadCompendiumFeats() : [];
+    const featSlots = slotDefs.map((slot) => {
+      const q = String(this._searchBySlot[slot.key] || '').toLowerCase().trim();
+      const selected = this._selectedFeats[slot.key] || null;
+      const feats = allFeats
         .filter((f) => !q || (f.name || '').toLowerCase().includes(q))
         .slice(0, 30)
-        .map((f) => ({
-          ...f,
-          isSelected: this._selectedFeat?.id === f.id,
-        }));
+        .map((f) => ({ ...f, slotKey: slot.key, isSelected: selected?.id === f.id }));
+      return { key: slot.key, label: slot.label, searchQuery: this._searchBySlot[slot.key] || '', selectedFeat: selected, feats };
+    });
+
+    const isCaster = Boolean(CASTERS[classSlug]?.slots);
+    let spellList = [];
+    if (isCaster) {
+      const allSpells = await loadCompendiumSpells();
+      const sq = this._spellSearchQuery.toLowerCase().trim();
+      spellList = allSpells
+        .filter((s) => !sq || (s.name || '').toLowerCase().includes(sq))
+        .slice(0, 30)
+        .map((s) => ({ ...s, isSelected: this._selectedSpells.has(s.id) }));
     }
 
     return {
@@ -207,11 +213,11 @@ export class Pf2eLevelUpDialog extends LoomHandlebarsMixin(BaseWindow) {
       attributes: attributeList,
       hasSkillIncrease: !!perks.skillIncrease,
       skills: skillList,
-      hasFeatChoice,
-      featCategoryLabel,
-      feats: featList,
-      selectedFeat: this._selectedFeat,
-      searchQuery: this._searchQuery,
+      hasFeatChoice: featSlots.length > 0,
+      featSlots,
+      isCaster,
+      spells: spellList,
+      spellSearchQuery: this._spellSearchQuery,
       isMaxLevel: currentLevel >= 20,
     };
   }
@@ -242,17 +248,38 @@ export class Pf2eLevelUpDialog extends LoomHandlebarsMixin(BaseWindow) {
 
     if (action === 'select-feat') {
       const featId = target?.dataset?.id || id;
+      const slot = target?.dataset?.slot || 'classFeat';
       const allFeats = await loadCompendiumFeats();
       const ref = allFeats.find((f) => f.id === featId);
       if (ref) {
-        this._selectedFeat = this._selectedFeat?.id === ref.id ? null : ref;
+        this._selectedFeats[slot] = this._selectedFeats[slot]?.id === ref.id ? null : ref;
         this.render();
       }
       return;
     }
 
     if (action === 'filter-feats') {
-      this._searchQuery = target?.value || '';
+      const slot = target?.dataset?.slot || 'classFeat';
+      this._searchBySlot[slot] = target?.value || '';
+      this.render();
+      return;
+    }
+
+    if (action === 'toggle-spell') {
+      const spellId = target?.dataset?.id || id;
+      if (this._selectedSpells.has(spellId)) {
+        this._selectedSpells.delete(spellId);
+      } else {
+        const allSpells = await loadCompendiumSpells();
+        const ref = allSpells.find((s) => s.id === spellId);
+        if (ref) this._selectedSpells.set(spellId, ref);
+      }
+      this.render();
+      return;
+    }
+
+    if (action === 'filter-spells') {
+      this._spellSearchQuery = target?.value || '';
       this.render();
       return;
     }
@@ -263,17 +290,17 @@ export class Pf2eLevelUpDialog extends LoomHandlebarsMixin(BaseWindow) {
       const classItem = this._items.find((i) => i.type === 'class');
       const ancestryItem = this._items.find((i) => i.type === 'ancestry');
 
-      let fullFeatItem = null;
-      if (this._selectedFeat) {
-        fullFeatItem = await fetchFullItem(this._selectedFeat);
-      }
+      const selectedRefs = Object.values(this._selectedFeats).filter(Boolean);
+      const fullFeatItems = (await Promise.all(selectedRefs.map((ref) => fetchFullItem(ref)))).filter(Boolean);
+      const fullSpellItems = (await Promise.all(Array.from(this._selectedSpells.values()).map((ref) => fetchFullItem(ref)))).filter(Boolean);
 
       const out = levelUpCharacter(sd, {
         classItem,
         ancestryItem,
         boosts: Array.from(this._selectedBoosts),
         skillIncrease: this._selectedSkill || undefined,
-        featItem: fullFeatItem || undefined,
+        featItems: fullFeatItems,
+        spellItems: fullSpellItems,
       });
 
       // 1. Update actor
@@ -315,15 +342,26 @@ export class Pf2eLevelUpDialog extends LoomHandlebarsMixin(BaseWindow) {
       }
 
       const itemsToCreate = [...(out.itemsToCreate || []), ...extraFeatures];
+      const allGrantUuids = [];
+      const actorContext = { ...this._actor, systemData: out.systemData, items: [...existingItems] };
       for (const it of itemsToCreate) {
         if (existingItems.some((ex) => ex.type === it.type && ex.name === it.name)) continue;
+        const resolved = await resolveItemChoices(actorContext, { name: it.name, type: it.type, data: it.data || {} });
+        const itemData = resolved.cancelled ? (it.data || {}) : resolved.data;
+        if (!resolved.cancelled) {
+          for (const u of resolved.grantUuids) {
+            if (!allGrantUuids.includes(u)) allGrantUuids.push(u);
+          }
+        }
         await api.post(`/actors/${this.actorId}/items`, {
           name: it.name,
           type: it.type,
           imgUrl: it.imgUrl || '',
-          data: it.data || {},
+          data: itemData,
         });
+        actorContext.items.push({ name: it.name, type: it.type, data: itemData });
       }
+      await applyCompendiumGrants(this.actorId, allGrantUuids, 0);
 
       // 3. Post summary to chat
       const perkNotices = [];
@@ -333,8 +371,8 @@ export class Pf2eLevelUpDialog extends LoomHandlebarsMixin(BaseWindow) {
       if (this._selectedSkill) {
         perkNotices.push(`Perícia: ${localize(`pf2e.skills.${this._selectedSkill}`)}`);
       }
-      if (fullFeatItem) {
-        perkNotices.push(`Talento: ${fullFeatItem.name}`);
+      for (const f of fullFeatItems) {
+        perkNotices.push(`Talento: ${f.name}`);
       }
 
       const desc = `${localize('pf2e.levelup.success', 'Advanced to Level {level}!', { level: out.newLevel })}\n${perkNotices.join(' · ')}`;

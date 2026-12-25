@@ -65,6 +65,20 @@ describe('Spellcasting Resources & Hero Points', () => {
     assert.equal(daily.systemData.heroPoints.value, 0);
   });
 
+  it('extraSpellcasting entries consume their own slots and refill on dailyPreparation', () => {
+    const actorSd = {
+      spellSlots: { 1: { value: 2, max: 2 } },
+      extraSpellcasting: [{ id: 'apparition', label: 'Apparition', slots: { 1: { value: 1, max: 2 } } }],
+    };
+    const spell = { name: 'Heal', system: { rank: 1, entryId: 'apparition' } };
+    const res = consumeSpellResource(actorSd, spell);
+    assert.equal(res.consumed, true);
+    assert.equal(res.systemData.spellSlots[1].value, 2);
+    assert.equal(res.systemData.extraSpellcasting[0].slots[1].value, 0);
+    const daily = dailyPreparation(res.systemData);
+    assert.equal(daily.systemData.extraSpellcasting[0].slots[1].value, 2);
+  });
+
   it('Hero point spend and heroic recovery', () => {
     const actorSd = { heroPoints: { value: 2, max: 3 }, conditions: { dying: 2 } };
 

@@ -6,6 +6,7 @@ import { getSetting } from './settings.mjs';
 import { getConditionModifiers } from './conditions.mjs';
 import { createModifier, resolveModifiers } from './modifiers.mjs';
 import { collectRuleElements } from './rule-elements.mjs';
+import { evaluatePredicate } from './predicate.mjs';
 import { maxRank, RANK_ORDER } from './progression.mjs';
 import { itemsArray, readValue } from './utils.mjs';
 import { alterTraits, derivedRollOptions } from './item-alterations.mjs';
@@ -244,7 +245,15 @@ export function buildStrike(actor, item, { attackIndex = 0, withoutLevelOverride
   const directBonus = idata.bonus?.value ?? idata.bonus ?? (isNpcDirect ? idata.attackBonus : undefined);
   const isDirect = isNpcDirect && directBonus !== undefined && directBonus !== null;
 
-  const rank = maxRank(idata.rank, sd.derived?.attackRanks?.[idata.category]);
+  let rank = maxRank(idata.rank, sd.derived?.attackRanks?.[idata.category]);
+  const baseStrikeOpts = [...situationalOptions(sd), ...strikeOptions(item, idata, ranged, rank)];
+  const mpList = actorRuleElements(actor, sd, baseStrikeOpts).martialProficiencies || [];
+  if (mpList.length) {
+    const optSet = new Set([...(sd.derived?.rollOptions || []), ...baseStrikeOpts]);
+    for (const mp of mpList) {
+      if (evaluatePredicate(mp.definition, optSet)) rank = maxRank(rank, mp.rank);
+    }
+  }
   let base = 0;
   if (isDirect) {
     base = num(directBonus);
@@ -303,7 +312,15 @@ export function buildDamage(actor, item, { critical = false, thrown = false, isR
   const baseFormula = weaponDamageFormula(dmgFormula, strMod, !addStr);
 
   // Roll options of the weapon and situation, for predicates on modifiers and damage dice
-  const rank = maxRank(idata.rank, sd.derived?.attackRanks?.[idata.category]);
+  let rank = maxRank(idata.rank, sd.derived?.attackRanks?.[idata.category]);
+  const baseStrikeOpts = [...situationalOptions(sd), ...strikeOptions(item, idata, ranged, rank)];
+  const mpList = actorRuleElements(actor, sd, baseStrikeOpts).martialProficiencies || [];
+  if (mpList.length) {
+    const optSet = new Set([...(sd.derived?.rollOptions || []), ...baseStrikeOpts]);
+    for (const mp of mpList) {
+      if (evaluatePredicate(mp.definition, optSet)) rank = maxRank(rank, mp.rank);
+    }
+  }
   const options = [...situationalOptions(sd), ...strikeOptions(item, idata, ranged, rank)];
   // The weapon's own `<id>-damage` selector reaches a modifier of a ChoiceSet that picked this weapon
   const damageSelectors = [...(ranged ? ['ranged-damage', 'damage'] : ['melee-damage', 'damage']), ...itemSelectors(item, ['damage'])];
@@ -339,7 +356,24 @@ export function buildDamage(actor, item, { critical = false, thrown = false, isR
     }
   }
 
-  let formula = baseFormula;
+  // DamageAlteration rules (dice-faces, damage-type)
+  let finalDamageType = idata.damageType || '';
+  for (const alt of rules.damageAlterations || []) {
+    if (!alt.selectors.some((s) => selectors.includes(s))) continue;
+    if (alt.property === 'damage-type' && typeof alt.value === 'string' && !alt.value.includes('{')) {
+      finalDamageType = alt.value.trim().toLowerCase();
+    } else if (alt.property === 'dice-faces' && typeof alt.value === 'string' && /^d\d+$/.test(alt.value.trim())) {
+      const targetFaces = Number(alt.value.trim().slice(1));
+      dmgFormula = dmgFormula.replace(/(\d+)d(\d+)/, (m, c, f) => {
+        const cur = Number(f);
+        if (alt.mode === 'upgrade' && targetFaces <= cur) return m;
+        if (alt.mode === 'downgrade' && targetFaces >= cur) return m;
+        return `${c}d${targetFaces}`;
+      });
+    }
+  }
+
+  let formula = weaponDamageFormula(dmgFormula, strMod, !addStr);
   if (extraNormalDice.length > 0) {
     formula = `${formula} + ${extraNormalDice.join(' + ')}`;
   }
@@ -360,7 +394,7 @@ export function buildDamage(actor, item, { critical = false, thrown = false, isR
     formula,
     critical: !!critical,
     isRanged: ranged,
-    damageType: idata.damageType || '',
+    damageType: finalDamageType,
     label: `Damage: ${item?.name || 'Weapon'}${critical ? ' (Critical)' : ''}`,
     breakdown: resolved.breakdown,
   };

@@ -6,6 +6,7 @@ import { ATTRIBUTE_KEYS, SKILL_ABILITIES } from './config.mjs';
 import { fmtMod } from './utils.mjs';
 import { buildInitialCharacter, getAncestryAttributes, getBackgroundBenefits, getLevelOneChoices, resolveBackgroundChoices } from './character-builder.mjs';
 import { sendChatCard } from './chat-card.mjs';
+import { applyCompendiumGrants, resolveItemChoices } from './item-actions.mjs';
 import { HERITAGE_ANCESTRY_INDEX, LEVEL1_FEAT_INDEX, LEVEL1_SPELL_INDEX } from './builder-index.mjs';
 
 const CASTER_SPECS = {
@@ -683,21 +684,6 @@ export class Pf2eCharacterBuilderDialog extends LoomHandlebarsMixin(BaseWindow) 
       classFeatureEntries.map((entry) => fetchBackgroundGrant({ uuid: entry.uuid }, grantSources).catch(() => null))
     )).filter(Boolean);
 
-    // Follow static GrantItem rules on granted class features (e.g. Manifest Eidolon, Act Together, Hunt Prey)
-    const subGrantUuids = new Set();
-    for (const cf of classFeatures) {
-      const rules = Array.isArray(cf?.data?.rules) ? cf.data.rules : [];
-      for (const rule of rules) {
-        if (rule?.key === 'GrantItem' && typeof rule.uuid === 'string' && rule.uuid.startsWith('Compendium.')) {
-          subGrantUuids.add(rule.uuid);
-        }
-      }
-    }
-    const subGrantedItems = (await Promise.all(
-      Array.from(subGrantUuids).map((uuid) => fetchBackgroundGrant({ uuid }, grantSources).catch(() => null))
-    )).filter(Boolean);
-    classFeatures.push(...subGrantedItems);
-
     // Read actor systemData right before applying
     let actor;
     try {
@@ -742,17 +728,31 @@ export class Pf2eCharacterBuilderDialog extends LoomHandlebarsMixin(BaseWindow) 
 
     // Create the items on the actor (embedded route avoids creating world-sidebar items)
     const existingItems = Array.isArray(actor.items) ? actor.items : (actor.items?.contents ?? []);
+    const allGrantUuids = [];
+    const actorContext = { ...actor, systemData, items: [...existingItems] };
     try {
       for (const item of itemsToCreate) {
         if (existingItems.some((existing) => existing.type === item.type && existing.name === item.name)) continue;
+        let itemData = item.data || {};
+        if (['feat', 'action', 'class', 'ancestry', 'heritage'].includes(item.type)) {
+          const resolved = await resolveItemChoices(actorContext, { name: item.name, type: item.type, data: itemData });
+          if (!resolved.cancelled) {
+            itemData = resolved.data;
+            for (const u of resolved.grantUuids) {
+              if (!allGrantUuids.includes(u)) allGrantUuids.push(u);
+            }
+          }
+        }
         await api.post(`/actors/${this.actorId}/items`, {
           name: item.name,
           type: item.type,
           imgUrl: item.imgUrl || '',
-          data: item.data || {},
+          data: itemData,
         });
+        actorContext.items.push({ name: item.name, type: item.type, data: itemData });
       }
       await api.put(`/actors/${this.actorId}`, { systemData });
+      await applyCompendiumGrants(this.actorId, allGrantUuids, 0);
       window.Loom?.showToast?.(localize('pf2e.builder.success', 'Character created successfully!'), 'success');
       void sendChatCard(actor, {
         name: actor.name || 'PF2E',

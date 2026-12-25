@@ -26,7 +26,7 @@ import {
   rollSpellSave,
   spellDamageParts,
 } from './roll-engine.mjs';
-import { actionGlyph, castSpell, useItemAction } from './item-actions.mjs';
+import { actionGlyph, applyCompendiumGrants, castSpell, resolveItemChoices, useItemAction } from './item-actions.mjs';
 import { linksSheet, openLinkedSheet } from './companion.mjs';
 import { findTurn, readTurn, spendActions, turnState } from './turn-actions.mjs';
 import { reloadState } from './reload.mjs';
@@ -427,12 +427,19 @@ export class Pf2eCharacterSheet extends LoomHandlebarsMixin(LoomActorSheet) {
       const mergedData = { ...baseData, ...normalizedRaw };
       if (rawData.rules) mergedData.rules = rawData.rules;
       if (rawData.duration) mergedData.duration = rawData.duration;
+      const { cancelled, data: resolvedData, grantUuids } = await resolveItemChoices(this.document, {
+        name: source.name,
+        type: itemType,
+        data: mergedData,
+      });
+      if (cancelled) return;
       await api.post(`/actors/${this.document.id}/items`, {
         name: source.name,
         type: itemType,
         imgUrl: source.imgUrl || source.img || '',
-        data: mergedData,
+        data: resolvedData,
       });
+      await applyCompendiumGrants(this.document.id, grantUuids, 0);
       await this._reloadDocument();
     } catch (err) {
       console.error('Failed to drop item:', err);
@@ -832,6 +839,12 @@ export class Pf2eCharacterSheet extends LoomHandlebarsMixin(LoomActorSheet) {
             hasDamage: dmgList.length > 0,
             damageFormula,
             hasSave: !!ssys.defense?.save,
+            entryId: ssys.entryId || '',
+            entryOptions: (Array.isArray(sd.extraSpellcasting) ? sd.extraSpellcasting : []).map((e) => ({
+              id: e.id,
+              label: e.label || e.id,
+              selected: e.id === ssys.entryId,
+            })),
           };
         });
 
@@ -1188,6 +1201,15 @@ export class Pf2eCharacterSheet extends LoomHandlebarsMixin(LoomActorSheet) {
         { value: 'primal', label: localize('pf2e.spellcasting.primal', 'Primitiva'), selected: sd.spellcasting?.tradition === 'primal' },
       ],
       isPreparedCaster: (sd.spellcasting?.type || 'prepared') === 'prepared',
+      hasExtraSpellcasting: Array.isArray(sd.extraSpellcasting) && sd.extraSpellcasting.length > 0,
+      extraSpellcasting: (Array.isArray(sd.extraSpellcasting) ? sd.extraSpellcasting : []).map((e) => ({
+        ...e,
+        attackFmt: fmtMod(num(e.attack)),
+        dc: num(e.dc) || 10,
+        slotsList: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+          .filter((r) => r <= 3 || num(e.slots?.[r]?.max) > 0)
+          .map((r) => ({ rank: r, value: num(e.slots?.[r]?.value), max: num(e.slots?.[r]?.max) })),
+      })),
       featGroups,
       inventory,
       defenseRanks,
@@ -2274,6 +2296,56 @@ export class Pf2eCharacterSheet extends LoomHandlebarsMixin(LoomActorSheet) {
       }
       return;
     }
+    if (action === 'add-spell-entry') {
+      await this._updateSystemData((sd) => {
+        sd.extraSpellcasting = Array.isArray(sd.extraSpellcasting) ? sd.extraSpellcasting : [];
+        sd.extraSpellcasting.push({
+          id: `entry-${Date.now()}`,
+          label: localize('pf2e.spellcasting.secondaryEntry', 'Secondary'),
+          tradition: 'divine',
+          type: 'spontaneous',
+          attribute: 'wis',
+          rank: 'T',
+          slots: { 1: { value: 1, max: 1 } },
+        });
+        return sd;
+      });
+      return;
+    }
+    if (action === 'remove-spell-entry') {
+      const entryId = target?.dataset?.entryId || id;
+      await this._updateSystemData((sd) => {
+        sd.extraSpellcasting = (Array.isArray(sd.extraSpellcasting) ? sd.extraSpellcasting : []).filter((e) => e?.id !== entryId);
+        return sd;
+      });
+      return;
+    }
+    if (action === 'extra-slot-expend' || action === 'extra-slot-recover') {
+      const entryId = target?.dataset?.entryId;
+      const rank = num(target?.dataset?.rank || id);
+      const delta = action === 'extra-slot-expend' ? -1 : 1;
+      if (entryId && rank >= 1 && rank <= 10) {
+        await this._updateSystemData((sd) => {
+          const entry = (Array.isArray(sd.extraSpellcasting) ? sd.extraSpellcasting : []).find((e) => e?.id === entryId);
+          if (entry) {
+            entry.slots = entry.slots || {};
+            const cur = entry.slots[rank] || { value: 0, max: 0 };
+            entry.slots[rank] = { value: Math.max(0, Math.min(num(cur.max), num(cur.value) + delta)), max: num(cur.max) };
+          }
+          return sd;
+        });
+      }
+      return;
+    }
+    if (action === 'set-spell-entry') {
+      const spellId = target?.dataset?.id || id;
+      const entryId = target?.value || '';
+      if (spellId) {
+        await api.put(`/items/${encodeURIComponent(spellId)}`, { data: { entryId } });
+        await this._reloadDocument();
+      }
+      return;
+    }
     if (action === 'slot-recover') {
       const rank = num(target?.dataset?.rank || id);
       if (rank >= 1 && rank <= 10) {
@@ -2285,6 +2357,56 @@ export class Pf2eCharacterSheet extends LoomHandlebarsMixin(LoomActorSheet) {
           }
           return sd;
         });
+      }
+      return;
+    }
+    if (action === 'add-spell-entry') {
+      await this._updateSystemData((sd) => {
+        sd.extraSpellcasting = Array.isArray(sd.extraSpellcasting) ? sd.extraSpellcasting : [];
+        sd.extraSpellcasting.push({
+          id: `entry-${Date.now()}`,
+          label: localize('pf2e.spellcasting.secondaryEntry', 'Secondary'),
+          tradition: 'divine',
+          type: 'spontaneous',
+          attribute: 'wis',
+          rank: 'T',
+          slots: { 1: { value: 1, max: 1 } },
+        });
+        return sd;
+      });
+      return;
+    }
+    if (action === 'remove-spell-entry') {
+      const entryId = target?.dataset?.entryId || id;
+      await this._updateSystemData((sd) => {
+        sd.extraSpellcasting = (Array.isArray(sd.extraSpellcasting) ? sd.extraSpellcasting : []).filter((e) => e?.id !== entryId);
+        return sd;
+      });
+      return;
+    }
+    if (action === 'extra-slot-expend' || action === 'extra-slot-recover') {
+      const entryId = target?.dataset?.entryId;
+      const rank = num(target?.dataset?.rank || id);
+      const delta = action === 'extra-slot-expend' ? -1 : 1;
+      if (entryId && rank >= 1 && rank <= 10) {
+        await this._updateSystemData((sd) => {
+          const entry = (Array.isArray(sd.extraSpellcasting) ? sd.extraSpellcasting : []).find((e) => e?.id === entryId);
+          if (entry) {
+            entry.slots = entry.slots || {};
+            const cur = entry.slots[rank] || { value: 0, max: 0 };
+            entry.slots[rank] = { value: Math.max(0, Math.min(num(cur.max), num(cur.value) + delta)), max: num(cur.max) };
+          }
+          return sd;
+        });
+      }
+      return;
+    }
+    if (action === 'set-spell-entry') {
+      const spellId = target?.dataset?.id || id;
+      const entryId = target?.value || '';
+      if (spellId) {
+        await api.put(`/items/${encodeURIComponent(spellId)}`, { data: { entryId } });
+        await this._reloadDocument();
       }
       return;
     }
@@ -2374,6 +2496,56 @@ export class Pf2eCharacterSheet extends LoomHandlebarsMixin(LoomActorSheet) {
           sd.rollOptions[opt] = !sd.rollOptions[opt];
           return sd;
         });
+      }
+      return;
+    }
+    if (action === 'add-spell-entry') {
+      await this._updateSystemData((sd) => {
+        sd.extraSpellcasting = Array.isArray(sd.extraSpellcasting) ? sd.extraSpellcasting : [];
+        sd.extraSpellcasting.push({
+          id: `entry-${Date.now()}`,
+          label: localize('pf2e.spellcasting.secondaryEntry', 'Secondary'),
+          tradition: 'divine',
+          type: 'spontaneous',
+          attribute: 'wis',
+          rank: 'T',
+          slots: { 1: { value: 1, max: 1 } },
+        });
+        return sd;
+      });
+      return;
+    }
+    if (action === 'remove-spell-entry') {
+      const entryId = target?.dataset?.entryId || id;
+      await this._updateSystemData((sd) => {
+        sd.extraSpellcasting = (Array.isArray(sd.extraSpellcasting) ? sd.extraSpellcasting : []).filter((e) => e?.id !== entryId);
+        return sd;
+      });
+      return;
+    }
+    if (action === 'extra-slot-expend' || action === 'extra-slot-recover') {
+      const entryId = target?.dataset?.entryId;
+      const rank = num(target?.dataset?.rank || id);
+      const delta = action === 'extra-slot-expend' ? -1 : 1;
+      if (entryId && rank >= 1 && rank <= 10) {
+        await this._updateSystemData((sd) => {
+          const entry = (Array.isArray(sd.extraSpellcasting) ? sd.extraSpellcasting : []).find((e) => e?.id === entryId);
+          if (entry) {
+            entry.slots = entry.slots || {};
+            const cur = entry.slots[rank] || { value: 0, max: 0 };
+            entry.slots[rank] = { value: Math.max(0, Math.min(num(cur.max), num(cur.value) + delta)), max: num(cur.max) };
+          }
+          return sd;
+        });
+      }
+      return;
+    }
+    if (action === 'set-spell-entry') {
+      const spellId = target?.dataset?.id || id;
+      const entryId = target?.value || '';
+      if (spellId) {
+        await api.put(`/items/${encodeURIComponent(spellId)}`, { data: { entryId } });
+        await this._reloadDocument();
       }
       return;
     }

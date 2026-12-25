@@ -87,6 +87,9 @@ export function prepareActor(inputSd, rawItems = [], opts = {}) {
   sd.derived = sd.derived || {};
   sd.derived.resistances = ruleElements.resistances;
   sd.derived.weaknesses = ruleElements.weaknesses;
+  sd.derived.immunities = [...new Set([...(Array.isArray(sd.derived.immunities) ? sd.derived.immunities : []), ...(ruleElements.immunities || [])])];
+  sd.derived.auras = ruleElements.auras || [];
+  sd.derived.specialResources = ruleElements.specialResources || [];
   sd.derived.rollOptions = ruleElements.rollOptions;
   sd.derived.toggles = ruleElements.toggles;
   // Speed bonus from rule elements (land-speed / all-speeds / speed selectors), in feet.
@@ -121,7 +124,11 @@ export function prepareActor(inputSd, rawItems = [], opts = {}) {
     sd.armor.category = 'unarmored';
   }
 
-  // 1. Skills
+  if (ruleElements.dexCap !== null && ruleElements.dexCap !== undefined) {
+    sd.armor.dexCap = sd.armor.dexCap === null || sd.armor.dexCap === undefined
+      ? ruleElements.dexCap
+      : Math.min(num(sd.armor.dexCap), ruleElements.dexCap);
+  }
   for (const key of Object.keys(SKILL_ABILITIES)) {
     const entry = sd.skills?.[key];
     if (!entry) continue;
@@ -245,6 +252,21 @@ export function prepareActor(inputSd, rawItems = [], opts = {}) {
     sd.spellcasting.dc = baseDC + dcRes.total;
   }
 
+  if (Array.isArray(sd.extraSpellcasting)) {
+    for (const entry of sd.extraSpellcasting) {
+      if (!entry || typeof entry !== 'object') continue;
+      const attrKey = ATTRIBUTE_KEYS.includes(entry.attribute) ? entry.attribute : 'int';
+      const castMod = abilityMod(sd, attrKey);
+      const castRank = entry.rank || 'T';
+      const baseAtk = spellAttack(castMod, castRank, level, { extra: num(entry.extra), withoutLevel });
+      const atkRes = resolveModifiers(allMods, ['spell-attack', 'attack', `${attrKey}-checks`], ruleElements.rollOptions);
+      entry.attack = baseAtk + atkRes.total;
+      const baseDC = spellDC(castMod, castRank, level, { extra: num(entry.extra), withoutLevel });
+      const dcRes = resolveModifiers(allMods, ['spell-dc', `${attrKey}-checks`], ruleElements.rollOptions);
+      entry.dc = baseDC + dcRes.total;
+    }
+  }
+
   // An eidolon's abilities use its summoner's spell DC
   if (sd.summonerId && num(sd.sharedDC) && sd.spellcasting) {
     sd.spellcasting.effectiveRank = 'T';
@@ -257,7 +279,7 @@ export function prepareActor(inputSd, rawItems = [], opts = {}) {
   if (sd.hp && (ancestryItem || classItem)) {
     const ancestryHp = num(ancestryItem?.system?.hp ?? ancestryItem?.data?.hp);
     const classHp = num(classItem?.system?.hp ?? classItem?.data?.hp);
-    let calculatedMax = maxHP({ ancestryHp, classHp, conMod: abilityMod(sd, 'con'), level, extra: num(sd.hp.extra) });
+    let calculatedMax = maxHP({ ancestryHp, classHp, conMod: abilityMod(sd, 'con'), level, extra: num(sd.hp.extra) + num(ruleElements.hpBonus) });
     sd.derived.hpMaxWithoutDrained = calculatedMax;
 
     // Drained condition reduces max HP by level * drained value

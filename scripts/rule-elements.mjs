@@ -198,6 +198,7 @@ export function collectRuleElements(rawItems = [], initialRollOptions = [], acto
   const modifiers = [];
   const resistances = {};
   const weaknesses = {};
+  const immunities = new Set();
   const damageDice = [];
   const grants = [];
   const skillRanks = {};
@@ -207,6 +208,15 @@ export function collectRuleElements(rawItems = [], initialRollOptions = [], acto
   const mapRules = [];
   const rollTwice = [];
   const critSpecs = [];
+  const notes = [];
+  const martialProficiencies = [];
+  const substituteRolls = [];
+  const damageAlterations = [];
+  const specialResources = [];
+  const ephemeralEffects = [];
+  const auras = [];
+  let hpBonus = 0;
+  let dexCap = null;
 
   // Phase 2: functional elements evaluated against the full option set.
   for (const entry of ruleEntries) {
@@ -331,11 +341,20 @@ export function collectRuleElements(rawItems = [], initialRollOptions = [], acto
       }
 
       case 'ActiveEffectLike': {
-        const m = typeof rule.path === 'string' ? rule.path.match(/^system\.skills\.([a-z]+)\.rank$/) : null;
-        if (!m || rule.mode !== 'upgrade') break;
-        const numVal = evaluateValue(rule.value, buildRuleContext(actorSd, item));
-        if (numVal === null || !Number.isInteger(numVal) || numVal < 0 || numVal > 4) break;
-        skillRanks[m[1]] = Math.max(skillRanks[m[1]] ?? 0, numVal);
+        const ctx = buildRuleContext(actorSd, item);
+        const path = typeof rule.path === 'string' ? rule.path : '';
+        const m = path.match(/^system\.skills\.([a-z]+)\.rank$/);
+        if (m && rule.mode === 'upgrade') {
+          const numVal = evaluateValue(rule.value, ctx);
+          if (numVal !== null && Number.isInteger(numVal) && numVal >= 0 && numVal <= 4) {
+            skillRanks[m[1]] = Math.max(skillRanks[m[1]] ?? 0, numVal);
+          }
+          break;
+        }
+        if ((path === 'system.attributes.hp.max' || path === 'system.attributes.hp.flat') && rule.mode === 'add') {
+          const numVal = evaluateValue(rule.value, ctx);
+          if (numVal !== null && Number.isFinite(numVal)) hpBonus += numVal;
+        }
         break;
       }
 
@@ -384,8 +403,85 @@ export function collectRuleElements(rawItems = [], initialRollOptions = [], acto
         break;
       }
 
+      case 'Immunity': {
+        for (const typeStr of toTypeList(rule.type)) immunities.add(typeStr);
+        break;
+      }
+
+      case 'DexterityModifierCap': {
+        const cap = evaluateValue(rule.value, buildRuleContext(actorSd, item));
+        if (cap !== null && Number.isFinite(cap)) {
+          dexCap = dexCap === null ? cap : Math.min(dexCap, cap);
+        }
+        break;
+      }
+
+      case 'Note': {
+        const selectors = [rule.selector].flat().filter((s) => typeof s === 'string' && s.trim() !== '').map((s) => s.trim().toLowerCase());
+        const rawText = String(rule.text || rule.title || '').replace(/@UUID\[[^\]]+\]\{([^}]+)\}/g, '$1').replace(/<[^>]+>/g, '').trim();
+        if (!selectors.length || !rawText) break;
+        const outcome = Array.isArray(rule.outcome) ? rule.outcome.map((o) => String(o).trim()) : null;
+        notes.push({ selectors, text: rawText, outcome, source: item.name || 'Note' });
+        break;
+      }
+
+      case 'MartialProficiency': {
+        const val = evaluateValue(rule.value, buildRuleContext(actorSd, item));
+        const rank = ['U', 'T', 'E', 'M', 'L'][val ?? -1] || (typeof rule.rank === 'string' ? rule.rank.toUpperCase() : null);
+        if (!rank || !Array.isArray(rule.definition) || !rule.definition.length) break;
+        martialProficiencies.push({ rank, definition: rule.definition, source: item.name || 'MartialProficiency' });
+        break;
+      }
+
+      case 'SubstituteRoll': {
+        const selectors = [rule.selector].flat().filter((s) => typeof s === 'string' && s.trim() !== '').map((s) => s.trim().toLowerCase());
+        const val = evaluateValue(rule.value, buildRuleContext(actorSd, item));
+        if (!selectors.length || val === null || !Number.isFinite(val)) break;
+        substituteRolls.push({ selectors, value: val, label: rule.label || item.name || 'SubstituteRoll' });
+        break;
+      }
+
+      case 'DamageAlteration': {
+        const rawSelectors = Array.isArray(rule.selectors) ? rule.selectors : [rule.selector ?? 'damage'];
+        const selectors = expandSelectors(rawSelectors.filter((s) => typeof s === 'string' && s.trim() !== ''));
+        if (!selectors.length || !rule.property) break;
+        damageAlterations.push({
+          selectors,
+          property: String(rule.property).trim(),
+          mode: String(rule.mode || 'override').trim(),
+          value: rule.value,
+          source: item.name || 'DamageAlteration',
+        });
+        break;
+      }
+
+      case 'SpecialResource': {
+        const slug = String(rule.slug || item.name || '').trim();
+        const max = evaluateValue(rule.max ?? rule.value, buildRuleContext(actorSd, item));
+        if (!slug) break;
+        specialResources.push({ slug, label: rule.label || item.name || slug, max: max ?? 0 });
+        break;
+      }
+
+      case 'EphemeralEffect': {
+        const selectors = expandSelectors([rule.selectors ?? rule.selector ?? 'all'].flat().filter((s) => typeof s === 'string' && s.trim() !== ''));
+        if (rule.uuid) ephemeralEffects.push({ selectors, uuid: rule.uuid, source: item.name || 'EphemeralEffect' });
+        break;
+      }
+
+      case 'Aura': {
+        const radius = evaluateValue(rule.radius, buildRuleContext(actorSd, item)) ?? 0;
+        auras.push({
+          slug: rule.slug || item.name || 'aura',
+          label: item.name || 'Aura',
+          radius,
+          effects: Array.isArray(rule.effects) ? rule.effects.map((e) => e?.uuid).filter(Boolean) : [],
+        });
+        break;
+      }
+
       default:
-        // Other rule element keys (ItemAlteration, ChoiceSet, ...) are ignored for now.
+        // Other rule element keys (ItemAlteration, ChoiceSet, ...) are handled elsewhere or ignored.
         break;
     }
   }
@@ -428,6 +524,8 @@ export function collectRuleElements(rawItems = [], initialRollOptions = [], acto
     modifiers,
     resistances,
     weaknesses,
+    immunities: Array.from(immunities),
+    dexCap,
     damageDice,
     grants,
     skillRanks,
@@ -438,6 +536,14 @@ export function collectRuleElements(rawItems = [], initialRollOptions = [], acto
     mapRules,
     rollTwice,
     critSpecs,
+    notes,
+    martialProficiencies,
+    substituteRolls,
+    damageAlterations,
+    specialResources,
+    ephemeralEffects,
+    auras,
+    hpBonus,
     battleForm,
     rollOptions: Array.from(optionsSet),
   };

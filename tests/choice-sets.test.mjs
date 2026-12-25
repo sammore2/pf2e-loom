@@ -1,7 +1,7 @@
 // PF2E — tests/choice-sets.test.mjs
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { applyChoices, choiceLabel, pendingChoices } from '../scripts/choice-sets.mjs';
+import { applyChoices, choiceLabel, collectGrantedUuids, pendingChoices } from '../scripts/choice-sets.mjs';
 
 describe('choice sets', () => {
   it('replaces a placeholder inside a Resistance type', () => {
@@ -63,5 +63,25 @@ describe('choice sets', () => {
     assert.equal(choiceLabel({ label: 'PF2E.SpellTradition' }), 'Spell Tradition');
     assert.equal(choiceLabel({ label: 'Custom label' }), 'Custom label');
     assert.equal(choiceLabel('plain'), 'plain');
+  });
+
+  it('collectGrantedUuids resolves picked choices, RollOption predicates, and deduplicates', () => {
+    const raw = {
+      rules: [
+        { key: 'ChoiceSet', flag: 'instinct', rollOption: 'instinct', choices: [{ label: 'Dragon', value: 'dragon' }] },
+        { key: 'GrantItem', uuid: '{item|flags.pf2e.rulesSelections.instinct}' },
+        { key: 'GrantItem', uuid: 'Compendium.pf2e.actionspf2e.Item.rage' },
+        { key: 'GrantItem', uuid: 'Compendium.pf2e.feats-srd.Item.dragonBreath', predicate: ['instinct:dragon'] },
+        { key: 'GrantItem', uuid: 'Compendium.pf2e.feats-srd.Item.spiritRage', predicate: ['instinct:spirit'] },
+        { key: 'GrantItem', uuid: 'Compendium.pf2e.actionspf2e.Item.rage' },
+      ],
+    };
+    const data = applyChoices(raw, { instinct: 'dragon' }, 'Instinct');
+    const uuids = collectGrantedUuids(data, { instinct: 'Compendium.pf2e.classfeatures.Item.dragonInstinct' }, [], raw);
+    assert.deepEqual(uuids, [
+      'Compendium.pf2e.classfeatures.Item.dragonInstinct',
+      'Compendium.pf2e.actionspf2e.Item.rage',
+      'Compendium.pf2e.feats-srd.Item.dragonBreath',
+    ]);
   });
 });

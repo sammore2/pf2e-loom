@@ -36,7 +36,11 @@ export function validateSpellCast(actorSd, spellItem, opts = {}) {
   }
 
   const castRank = opts.rank ?? spellRank(sdata);
-  const slots = actorSd?.spellSlots?.[castRank];
+  const entryId = opts.entryId ?? sdata.entryId;
+  const extraEntry = entryId && Array.isArray(actorSd?.extraSpellcasting)
+    ? actorSd.extraSpellcasting.find((e) => e?.id === entryId)
+    : null;
+  const slots = (extraEntry ? extraEntry.slots : actorSd?.spellSlots)?.[castRank];
   const available = num(slots?.value);
 
   if (available < 1) {
@@ -72,9 +76,13 @@ export function consumeSpellResource(inputSd, spellItem, opts = {}) {
   if (validation.resourceType === 'slot') {
     const sdata = spellItem?.system ?? spellItem?.data ?? {};
     const castRank = opts.rank ?? spellRank(sdata);
-    sd.spellSlots = sd.spellSlots || {};
-    if (sd.spellSlots[castRank]) {
-      sd.spellSlots[castRank].value = Math.max(0, num(sd.spellSlots[castRank].value) - 1);
+    const entryId = opts.entryId ?? sdata.entryId;
+    const extraEntry = entryId && Array.isArray(sd.extraSpellcasting)
+      ? sd.extraSpellcasting.find((e) => e?.id === entryId)
+      : null;
+    const pool = extraEntry ? (extraEntry.slots = extraEntry.slots || {}) : (sd.spellSlots = sd.spellSlots || {});
+    if (pool[castRank]) {
+      pool[castRank].value = Math.max(0, num(pool[castRank].value) - 1);
     }
     return { systemData: sd, consumed: true, resourceType: 'slot' };
   }
@@ -138,12 +146,15 @@ export function dailyPreparation(inputSd) {
   const sd = JSON.parse(JSON.stringify(inputSd || {}));
 
   // Restore spell slots
-  if (sd.spellSlots) {
-    for (const rank of Object.keys(sd.spellSlots)) {
-      if (sd.spellSlots[rank]) {
-        sd.spellSlots[rank].value = num(sd.spellSlots[rank].max);
-      }
+  const restoreSlots = (pool) => {
+    if (!pool) return;
+    for (const rank of Object.keys(pool)) {
+      if (pool[rank]) pool[rank].value = num(pool[rank].max);
     }
+  };
+  restoreSlots(sd.spellSlots);
+  if (Array.isArray(sd.extraSpellcasting)) {
+    for (const entry of sd.extraSpellcasting) restoreSlots(entry?.slots);
   }
 
   // Restore prepared spell slots

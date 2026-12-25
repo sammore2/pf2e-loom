@@ -119,3 +119,38 @@ export function applyChoices(data, picks, name = '') {
   extractRules(copy).splice(0, Infinity, ...next);
   return copy;
 }
+
+const GRANT_PICK = /^\{item\|flags\.(?:system|pf2e)\.rulesSelections\.([\w$-]+)\}$/;
+
+/**
+ * Collects Compendium UUIDs from GrantItem rules on resolved item data, resolving `{item|flags...rulesSelections.<flag>}`
+ * via `pickedUuids` and filtering static grants by `predicate` against `options` (plus any RollOptions on `data`).
+ */
+export function collectGrantedUuids(data, pickedUuids = {}, options = [], rawData = null) {
+  const rules = extractRules(data);
+  const rawRules = rawData ? extractRules(rawData) : rules;
+  const optionSet = new Set(options);
+  for (const rule of rules) {
+    if (rule?.key === 'RollOption' && !rule.toggleable && typeof rule.option === 'string' && evaluatePredicate(rule.predicate, optionSet)) {
+      optionSet.add(rule.option.trim());
+    }
+  }
+  const out = [];
+  for (const rule of rawRules) {
+    if (rule?.key !== 'GrantItem' || typeof rule.uuid !== 'string') continue;
+    const match = rule.uuid.match(GRANT_PICK);
+    if (!match) continue;
+    const uuid = pickedUuids[match[1]];
+    if (typeof uuid === 'string' && uuid.startsWith('Compendium.') && evaluatePredicate(rule.predicate, optionSet) && !out.includes(uuid)) {
+      out.push(uuid);
+    }
+  }
+  for (const rule of rules) {
+    if (rule?.key !== 'GrantItem' || typeof rule.uuid !== 'string') continue;
+    if (!rule.uuid.startsWith('Compendium.')) continue;
+    if (evaluatePredicate(rule.predicate, optionSet) && !out.includes(rule.uuid)) {
+      out.push(rule.uuid);
+    }
+  }
+  return out;
+}
