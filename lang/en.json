@@ -584,6 +584,8 @@
       "selectSheetPrompt": "Open or select a character sheet to add this item.",
       "searchLoadedHint": "Name: searches all entries. Description and traits: cached entries only."
     },
+    "coins": {"title":"Coins","pp":"PP","gp":"GP","sp":"SP","cp":"CP"},
+    "tile": {"passive":"Passive","pick":"Pick the lock (Thievery)","force":"Force open (Athletics)"},
     "party": {
       "title": "PF2e Party",
       "placeholderName": "Party Name (e.g. The Pathfinders)",

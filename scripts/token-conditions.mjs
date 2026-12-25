@@ -3,6 +3,7 @@
 import { CONDITIONS } from './config.mjs';
 import { withRemovedConditions } from './utils.mjs';
 
+const CONDITION_IDS = new Set(CONDITIONS.map((c) => c.id));
 const VALUED_MAP = new Map(CONDITIONS.filter((c) => c.valued).map((c) => [c.id, true]));
 
 /**
@@ -36,7 +37,8 @@ export function markersToConditions(markers = [], existingConditions = {}) {
   const markerSet = new Set(Array.isArray(markers) ? markers : []);
 
   for (const [id, val] of Object.entries(existingConditions || {})) {
-    if (markerSet.has(id)) {
+    // Persistent damage and the like have no marker, so no marker says nothing about them
+    if (markerSet.has(id) || !CONDITION_IDS.has(id)) {
       next[id] = val;
     }
   }
@@ -101,13 +103,19 @@ export function registerTokenConditionHooks() {
     void syncActorToTokens(actor.id, conditions);
   });
 
-  // When a token's statusMarkers change directly on the canvas, reflect into conditions
-  hooks.on('cast.updated', async (cast) => {
-    if (!cast?.id) return;
+  // When a token's statusMarkers change directly on the canvas, reflect into conditions.
+  // Token changes come through the socket, not as a hook; only the GM writes, so it happens once.
+  const seenMarkers = new Map();
+  window.Loom.socket?.on?.('cast.updated', async (data) => {
     const api = window?.Loom?.api;
-    if (!api) return;
+    if (!data?.id || !api || !window.Loom.user?.isGM || !Array.isArray(data.statusMarkers)) return;
+    const markers = data.statusMarkers.join();
+    if (seenMarkers.get(data.id) === markers) return;
+    seenMarkers.set(data.id, markers);
 
     try {
+      const cast = await api.get(`/cast/${encodeURIComponent(data.id)}`);
+      if (!cast?.id) return;
       if (cast.isLinked && cast.actorId) {
         const actor = await api.get(`/actors/${encodeURIComponent(cast.actorId)}`);
         if (!actor?.id) return;
@@ -129,7 +137,7 @@ export function registerTokenConditionHooks() {
         }
       }
     } catch (err) {
-      console.warn(`[pf2e] Could not sync token statusMarkers for cast ${cast.id}:`, err);
+      console.warn(`[pf2e] Could not sync token statusMarkers for cast ${data.id}:`, err);
     }
   });
 }

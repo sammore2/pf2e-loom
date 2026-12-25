@@ -58,14 +58,15 @@ export function registerTrackerHooks() {
   hooks.on('combatTurn', (combat) => { void refreshLabels(combat); });
   // Spending an action writes `turnState`; other edits of the same document do not refresh the badges.
   const seen = new Map();
-  for (const event of ['actor.updated', 'cast.updated']) {
-    hooks.on(event, (doc) => {
-      const state = JSON.stringify(doc?.systemData?.turnState);
-      if (!state || seen.get(doc.id) === state || !window.Loom?.combat?.combatants?.length) return;
-      seen.set(doc.id, state);
-      void refreshLabels(window.Loom.combat);
-    });
-  }
+  const onSpent = (doc) => {
+    const state = JSON.stringify(doc?.systemData?.turnState);
+    if (!state || seen.get(doc.id) === state || !window.Loom?.combat?.combatants?.length) return;
+    seen.set(doc.id, state);
+    void refreshLabels(window.Loom.combat);
+  };
+  hooks.on('actor.updated', onSpent);
+  // Tokens announce their changes through the socket, not as a hook
+  window.Loom.socket?.on?.('cast.updated', onSpent);
   hooks.on('combatEnd', () => {
     generation++;
     labels.clear();

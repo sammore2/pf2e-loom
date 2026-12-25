@@ -584,6 +584,8 @@
       "selectSheetPrompt": "Abra ou selecione uma ficha de personagem para adicionar este item.",
       "searchLoadedHint": "Nome: busca em todas as entradas. Descrição e traços: apenas entradas já carregadas."
     },
+    "coins": {"title":"Moedas","pp":"PL","gp":"PO","sp":"PP","cp":"PC"},
+    "tile": {"passive":"Passiva","pick":"Abrir a fechadura (Ladinagem)","force":"Forçar (Atletismo)"},
     "party": {
       "title": "Grupo PF2e",
       "placeholderName": "Nome do Grupo (Ex: Os Desbravadores)",

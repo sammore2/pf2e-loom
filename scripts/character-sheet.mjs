@@ -936,11 +936,13 @@ export class Pf2eCharacterSheet extends LoomHandlebarsMixin(LoomActorSheet) {
       isUnholy: sd.details?.sanctification === 'unholy',
     };
 
+    // Compendium types without a section of their own
+    const INVENTORY_GROUP = { ammo: 'consumable', backpack: 'equipment', kit: 'equipment', treasure: 'equipment' };
     const invTypes = ['weapon', 'armor', 'shield', 'equipment', 'consumable'];
     const inventory = invTypes.map((t) => ({
       type: t,
       labelKey: `pf2e.itemTypes.${t}`,
-      items: items.filter((i) => i.type === t).map((i) => {
+      items: items.filter((i) => i.type === t || INVENTORY_GROUP[i.type] === t).map((i) => {
         const isys = i.system || i.data || {};
         const usesObj = isys.uses || isys.charges || null;
         const hasUses = Boolean(usesObj && (usesObj.max || usesObj.value !== undefined));
@@ -1091,6 +1093,7 @@ export class Pf2eCharacterSheet extends LoomHandlebarsMixin(LoomActorSheet) {
       resistances,
       languages,
       speeds,
+      coins: ['pp', 'gp', 'sp', 'cp'].map((id) => ({ id, labelKey: `pf2e.coins.${id}`, value: num(sd.currency?.[id]) })),
       currentActionMode: this._actionMode || 'encounter',
       bulk: sd.derived?.bulk || { totalBulk: 0, rawLight: 0, encumberedLimit: 5, maxLimit: 10, isEncumbered: false, isOverMax: false },
       shield: shieldInfo,

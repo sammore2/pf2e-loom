@@ -1233,6 +1233,17 @@
         <span class="tat-tag tat-tag-warning">Sobrecarregado</span>
         {{/if}}
       </div>
+      <section class="tat-block pf2e-party-stash">
+        <span class="tat-label"><i class="fa-solid fa-coins"></i> {{localize "pf2e.coins.title"}}</span>
+        <div class="pf2e-stash-coins">
+          {{#each coins}}
+          <label class="coin-field" title="{{localize labelKey}}">
+            <span class="coin-tag coin-{{id}}">{{localize labelKey}}</span>
+            <input class="tat-in" type="number" name="sd:currency.{{id}}" value="{{value}}" min="0" />
+          </label>
+          {{/each}}
+        </div>
+      </section>
       {{#each inventory}}
       <section class="tat-block pf2e-inv-section">
         <div class="pf2e-inv-section-head">

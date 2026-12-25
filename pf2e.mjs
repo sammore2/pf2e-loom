@@ -28,6 +28,7 @@ import { castSpell, useItemAction } from './scripts/item-actions.mjs';
 import { rollAttack } from './scripts/roll-engine.mjs';
 import { registerCombatInitiative } from './scripts/combat-initiative.mjs';
 import { initI18n, localize } from './scripts/i18n.mjs';
+import { registerTileSupport, tileTests } from './scripts/tile-support.mjs';
 import { registerItemTooltips } from './scripts/item-tooltips.mjs';
 import { turnStartHealing, turnStartExpiredItems } from './scripts/turn-start.mjs';
 import { itemsArray, num, withRemovedConditions } from './scripts/utils.mjs';
@@ -40,13 +41,15 @@ initI18n();
 registerSettings();
 registerCombatInitiative();
 registerItemTooltips();
+registerTileSupport();
 
 SystemRegistry.register(defineSystem({
   id: SYSTEM_ID,
   title: 'PF2E',
   version: '0.1.0',
   actorTypes: ['character', 'npc', 'group', 'hazard', 'familiar', 'vehicle'],
-  itemTypes: ['ancestry', 'heritage', 'background', 'class', 'feat', 'action', 'weapon', 'armor', 'shield', 'equipment', 'consumable', 'spell', 'formula', 'effect'],
+  itemTypes: ['ancestry', 'heritage', 'background', 'class', 'feat', 'action', 'weapon', 'armor', 'shield', 'equipment', 'consumable', 'spell', 'formula', 'effect', 'ammo', 'backpack', 'kit', 'treasure'],
+  tileTests,
   getDefaultData,
   getSheetSchema,
   getItemSheetSchema,

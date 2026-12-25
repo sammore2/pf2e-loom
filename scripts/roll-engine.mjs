@@ -194,7 +194,7 @@ export async function rollSave(actor, key, { dc = null, label = null, extraMeta 
   });
 }
 
-export async function rollPerception(actor, { label = null, dc = null, options = [] } = {}) {
+export async function rollPerception(actor, { label = null, dc = null, options = [], extraMeta = {} } = {}) {
   const prepActor = getPreparedActor(actor, options);
   const sd = actorData(prepActor);
   return baseRoll({
@@ -203,7 +203,7 @@ export async function rollPerception(actor, { label = null, dc = null, options =
     actor: prepActor,
     dc,
     rollType: 'perception',
-    extraMeta: { breakdown: sd.perception?.breakdown },
+    extraMeta: { breakdown: sd.perception?.breakdown, ...extraMeta },
   });
 }
 
@@ -222,6 +222,16 @@ function parseRangeFt(item) {
   const raw = item?.system?.range?.value ?? item?.system?.range ?? item?.data?.range?.value ?? item?.data?.range;
   const val = typeof raw === 'number' ? raw : typeof raw === 'string' ? Number(raw.match(/[\d.]+/)?.[0]) : NaN;
   return Number.isFinite(val) && val > 0 ? val : undefined;
+}
+
+/** The move a 3D token makes for a Strike (the Loom's `meta.motion`). */
+export function strikeMotion(weapon) {
+  const traits = (weapon.traits || []).map(String);
+  const ranged = isWeaponRanged(weapon);
+  if (ranged && traits.includes('thrown')) return 'thrown';
+  if (ranged) return ['firearm', 'crossbow'].includes(weapon.group) ? 'firearm' : 'ranged';
+  if (weapon.category === 'unarmed' || weapon.group === 'brawling') return 'unarmed';
+  return /two-hands/.test(String(weapon.usage?.value ?? weapon.usage ?? '')) ? 'melee2h' : 'melee1h';
 }
 
 /** Weapon attack: uses the single buildStrike pipeline. */
@@ -255,6 +265,7 @@ export async function rollAttack(actor, item, attackIndex = 0, { free = false } 
     extraMeta: {
       rollType: 'attack',
       attackerId: actor.id,
+      motion: strikeMotion(weapon),
       attackIndex: num(attackIndex),
       map: strike.map,
       itemId: item.id,
@@ -297,8 +308,9 @@ export async function rollDamage(actor, item, { critical = false, targetIds = cu
         rollType: 'damage',
         damageType: part.type,
         critical: !!critical,
-        itemId: item.id,
-        ...(i ? {} : { breakdown: dmg.breakdown, ...(persistent.length ? { notes: persistent } : {}) }),
+        // The Strike already moved the 3D token: only the first damage roll names the item
+        motion: 'none',
+        ...(i ? {} : { itemId: item.id, breakdown: dmg.breakdown, ...(persistent.length ? { notes: persistent } : {}) }),
         ...autoApplyMeta(targetIds),
       },
     });
@@ -321,7 +333,7 @@ export async function rollSpellAttack(actor, { attackIndex = 0, item = null, cas
     modifier: total,
     actor: prepActor,
     rollType: 'spellAttack',
-    extraMeta: { rollType: 'spellAttack', attackerId: actor?.id, itemId: item?.id, ...(range ? { range } : {}), castRank, attackIndex: num(attackIndex), map },
+    extraMeta: { rollType: 'spellAttack', motion: 'spell', attackerId: actor?.id, itemId: item?.id, ...(range ? { range } : {}), castRank, attackIndex: num(attackIndex), map },
   });
 }
 
@@ -383,6 +395,7 @@ export async function rollSpellDamage(actor, spellItem, { castRank = null, criti
           label: partsToDispatch.length > 1 ? `${label} (${part.type})` : label,
           system: 'pf2e',
           rollType: 'spellDamage',
+          motion: 'none',
           critical: !!critical,
           itemId: spellItem.id,
           castRank: heightened.castRank,

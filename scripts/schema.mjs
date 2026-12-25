@@ -48,6 +48,7 @@ function defaultActor() {
     extraSpellcasting: [],
     initiative: { skill: 'perception', extra: 0 },
     hp: { value: 10, max: 10, temp: 0, extra: 0 },
+    currency: { pp: 0, gp: 0, sp: 0, cp: 0 },
     heroPoints: { value: 1, max: 3 },
     focus: { value: 0, max: 0 },
     spellSlots: defaultSpellSlots(),

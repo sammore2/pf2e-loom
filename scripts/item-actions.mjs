@@ -541,7 +541,11 @@ export async function castSpell(actorId, itemId, { castRank: wantedRank = 0, slo
     void applySpellOrItemEffects(actor, item);
   }
   const range = Number(String(readValue(sdata.range)).match(/[\d.]+/)?.[0]);
-  window.Loom.itemUsed?.(actor.id, item.id, range > 0 ? { range } : undefined);
+  window.Loom.itemUsed?.(actor.id, item.id, {
+    ...(range > 0 ? { range } : {}),
+    // The attack roll moves the 3D token by itself; other spells are shown here
+    motion: hasAttack || free ? 'none' : stat ? 'spell' : 'cast',
+  });
   return true;
 }
 
