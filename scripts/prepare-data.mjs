@@ -7,6 +7,7 @@ import { getSetting } from './settings.mjs';
 import { SKILL_ABILITIES, SAVE_ABILITIES, ATTRIBUTE_KEYS } from './config.mjs';
 import {
   clampLevel,
+  proficiencyBonus,
   skillTotal,
   armorClass,
   saveTotal,
@@ -18,10 +19,11 @@ import {
   dyingThreshold,
 } from './rules.mjs';
 import { getConditionModifiers } from './conditions.mjs';
-import { resolveModifiers } from './modifiers.mjs';
-import { itemsArray, getWornArmor, resolveArmorStats } from './equipment.mjs';
+import { createModifier, resolveModifiers } from './modifiers.mjs';
+import { getHeldShield, itemsArray, getWornArmor, itemRunes, resolveArmorStats, shieldHp } from './equipment.mjs';
 import { applyClassGrants, applyEidolonGrants, syncSpellPools, maxRank } from './progression.mjs';
 import { collectRuleElements } from './rule-elements.mjs';
+import { situationalOptions } from './checks.mjs';
 import { activeBattleForm } from './battle-form.mjs';
 import { calculateActorBulk } from './actions.mjs';
 
@@ -37,6 +39,26 @@ function abilityMod(sd, key) {
 function skillEntryTotal(sd, key) {
   if (key === 'perception') return num(sd.perception?.total);
   return num(sd.skills?.[key]?.total);
+}
+
+const kebab = (s) => String(s || '').toLowerCase().replace(/['’]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+
+/** Proficiency ranks that rules give (Canny Acumen, Armor Proficiency), on top of the class's. */
+function applyRuleRanks(sd, ranks, wornArmor) {
+  const raise = (holder, rank) => { if (holder && rank) holder.effectiveRank = maxRank(holder.effectiveRank || holder.rank, rank); };
+  for (const key of Object.keys(SAVE_ABILITIES)) raise(sd.saves?.[key], ranks[key]);
+  raise(sd.perception, ranks.perception);
+  raise(sd.spellcasting, ranks.spellcasting);
+  raise(sd.armor, ranks[(wornArmor?.system ?? wornArmor?.data)?.category || 'unarmored']);
+  sd.derived.attackRanks = { ...sd.derived.attackRanks };
+  for (const key of ['unarmed', 'simple', 'martial', 'advanced']) {
+    if (ranks[key]) sd.derived.attackRanks[key] = maxRank(sd.derived.attackRanks[key], ranks[key]);
+  }
+}
+
+/** Compendium creatures list { type, value } entries under `attributes`: read as { type: value }. */
+function listedValues(list) {
+  return Object.fromEntries((Array.isArray(list) ? list : []).filter((e) => e?.type).map((e) => [String(e.type).toLowerCase(), num(e.value)]));
 }
 
 /**
@@ -74,20 +96,31 @@ export function prepareActor(inputSd, rawItems = [], opts = {}) {
 
   // Extract condition modifiers and rule elements from items
   const conditionMods = getConditionModifiers(sd.conditions);
-  const initialOptions = [];
-  if (sd.rollOptions?.offGuard) initialOptions.push('target:off-guard', 'target:flat-footed');
-  if (sd.rollOptions?.cover) initialOptions.push('self:cover');
-  if (sd.rollOptions?.flanking) initialOptions.push('self:flanking');
+  const initialOptions = situationalOptions(sd);
   if (sd.details?.sanctification) initialOptions.push(`self:${sd.details.sanctification}`);
+  const wornArmor = getWornArmor(items);
+  // An eidolon has its summoner's runes: armor potency on AC, resilient on saves (copied by eidolon.mjs)
+  const armorRunes = isNpc ? {} : itemRunes(wornArmor);
+  const runes = sd.summonerId ? sd.runes || {} : { ac: armorRunes.potency };
+  sd.derived = { ...sd.derived, armorPotency: num(armorRunes.potency) };
   const ruleElements = collectRuleElements(items, initialOptions, sd);
   const allMods = [...conditionMods, ...ruleElements.modifiers];
-  // An eidolon has its summoner's runes: armor potency on AC, resilient on saves (copied by eidolon.mjs)
-  const runes = sd.summonerId ? sd.runes || {} : {};
+  // Resilient is an item bonus to saves
+  if (armorRunes.resilient) allMods.push(createModifier({ id: 'rune-resilient', slug: 'resilient', label: 'Resilient', type: 'item', value: armorRunes.resilient, selectors: ['saves'] }));
+  if (sd.rollOptions?.cover) allMods.push(createModifier({ id: 'cover', slug: 'cover', label: 'Cover', type: 'circumstance', value: 2, selectors: ['ac', 'reflex'] }));
+  const shield = getHeldShield(items);
+  if (shield && sd.rollOptions?.['self:shield:raised'] && shieldHp(shield).value > shieldHp(shield).brokenThreshold) {
+    allMods.push(createModifier({ id: 'raised-shield', slug: 'raised-shield', label: shield.name, type: 'circumstance', value: num((shield.system ?? shield.data)?.acBonus), selectors: ['ac'] }));
+  }
+  if (!isNpc) applyRuleRanks(sd, ruleElements.ranks, wornArmor);
 
-  sd.derived = sd.derived || {};
+  sd.derived.flags = ruleElements.flags;
   sd.derived.resistances = ruleElements.resistances;
   sd.derived.weaknesses = ruleElements.weaknesses;
-  sd.derived.immunities = [...new Set([...(Array.isArray(sd.derived.immunities) ? sd.derived.immunities : []), ...(ruleElements.immunities || [])])];
+  sd.derived.immunities = [...new Set([...Object.keys(listedValues(sd.attributes?.immunities)), ...ruleElements.immunities])];
+  for (const [key, target] of [['resistances', sd.derived.resistances], ['weaknesses', sd.derived.weaknesses]]) {
+    for (const [type, value] of Object.entries(listedValues(sd.attributes?.[key]))) target[type] = Math.max(target[type] ?? 0, value);
+  }
   sd.derived.auras = ruleElements.auras || [];
   sd.derived.specialResources = ruleElements.specialResources || [];
   sd.derived.rollOptions = ruleElements.rollOptions;
@@ -105,7 +138,6 @@ export function prepareActor(inputSd, rawItems = [], opts = {}) {
   }
 
   // Equip armor: worn armor sets armor stats; unequipped/inventory armors do not modify AC
-  const wornArmor = getWornArmor(items);
   const armorStats = resolveArmorStats(wornArmor, sd.armor);
 
   sd.armor = sd.armor || {};
@@ -129,6 +161,20 @@ export function prepareActor(inputSd, rawItems = [], opts = {}) {
       ? ruleElements.dexCap
       : Math.min(num(sd.armor.dexCap), ruleElements.dexCap);
   }
+
+  // Meeting the armor's Strength removes its check penalty and 5 feet of its Speed penalty
+  const strongEnough = armorStats.strength !== null && armorStats.strength > 0 && abilityMod(sd, 'str') >= armorStats.strength;
+  const checkPenalty = strongEnough ? 0 : num(sd.armor.checkPenalty);
+  if (!isNpc) {
+    const speedPenalty = Math.max(0, num(sd.armor.speedPenalty) - (strongEnough ? 5 : 0));
+    const ancestry = items.find((i) => i?.type === 'ancestry');
+    const base = Math.max(num(sd.speed ?? sd.movement?.land) || num((ancestry?.system ?? ancestry?.data)?.speed) || 25, num(ruleElements.baseSpeeds.land));
+    sd.derived.landSpeed = Math.max(5, base + sd.derived.speedBonus - speedPenalty);
+  }
+  // Untrained Improvisation and the like: a proficiency bonus that counts only when it beats the actor's own
+  const betterProficiency = (selectors, rank) => Math.max(0, ...ruleElements.proficiencyMods
+    .filter((p) => p.selectors.some((s) => selectors.includes(s))).map((p) => p.value - proficiencyBonus(rank, level, withoutLevel)));
+  // 1. Skills
   for (const key of Object.keys(SKILL_ABILITIES)) {
     const entry = sd.skills?.[key];
     if (!entry) continue;
@@ -137,8 +183,9 @@ export function prepareActor(inputSd, rawItems = [], opts = {}) {
 
     const base = skillTotal(abilityMod(sd, attrKey), baseRank, level, {
       item: num(entry.item),
-      penalty: num(sd.armor.checkPenalty) + num(entry.penalty),
-      extra: num(entry.extra),
+      // The armor's penalty is for Strength and Dexterity skills only
+      penalty: (['str', 'dex'].includes(attrKey) ? checkPenalty : 0) + num(entry.penalty),
+      extra: num(entry.extra) + betterProficiency([key], baseRank),
       withoutLevel,
     });
 
@@ -153,10 +200,10 @@ export function prepareActor(inputSd, rawItems = [], opts = {}) {
       const base = skillTotal(abilityMod(sd, 'int'), entry.rank || 'U', level, {
         item: num(entry.item),
         penalty: 0,
-        extra: num(entry.extra),
+        extra: num(entry.extra) + betterProficiency(['lore'], entry.rank || 'U'),
         withoutLevel,
       });
-      const res = resolveModifiers(allMods, ['all-checks', 'lore', 'int-checks'], ruleElements.rollOptions);
+      const res = resolveModifiers(allMods, ['all-checks', 'lore', 'int-checks', `${kebab(entry.name)}-lore`, `lore-${kebab(entry.name)}`], ruleElements.rollOptions);
       entry.total = base + res.total;
       entry.breakdown = res.breakdown;
     }
@@ -277,9 +324,11 @@ export function prepareActor(inputSd, rawItems = [], opts = {}) {
   // 8. Max HP (ancestry + class + con) - drained penalty
   const ancestryItem = items.find((i) => i?.type === 'ancestry');
   if (sd.hp && (ancestryItem || classItem)) {
-    const ancestryHp = num(ancestryItem?.system?.hp ?? ancestryItem?.data?.hp);
+    const ancestryHp = ruleElements.values['system.attributes.ancestryhp'] ?? num(ancestryItem?.system?.hp ?? ancestryItem?.data?.hp);
+    const hpBonus = resolveModifiers(allMods, ['hp'], ruleElements.rollOptions).total
+      + num(ruleElements.values['system.attributes.hp.max']) + num(ruleElements.values['system.attributes.hp.flat'])
     const classHp = num(classItem?.system?.hp ?? classItem?.data?.hp);
-    let calculatedMax = maxHP({ ancestryHp, classHp, conMod: abilityMod(sd, 'con'), level, extra: num(sd.hp.extra) + num(ruleElements.hpBonus) });
+    let calculatedMax = maxHP({ ancestryHp, classHp, conMod: abilityMod(sd, 'con'), level, extra: num(sd.hp.extra) + hpBonus });
     sd.derived.hpMaxWithoutDrained = calculatedMax;
 
     // Drained condition reduces max HP by level * drained value
@@ -294,8 +343,8 @@ export function prepareActor(inputSd, rawItems = [], opts = {}) {
 
   // 9. Dying Threshold (4 - doomed)
   const doomed = num(sd.conditions?.doomed);
-  sd.derived = sd.derived || {};
-  sd.derived.dyingMax = dyingThreshold(doomed);
+  sd.derived.dyingMax = Math.max(0, dyingThreshold(doomed) + (num(ruleElements.values['system.attributes.dying.max']) || 4) - 4);
+  sd.derived.recoveryDC = num(ruleElements.values['system.attributes.dying.recoveryDC']);
 
   // 10. Initiative
   const initSkill = sd.initiative?.skill || 'perception';
@@ -306,7 +355,9 @@ export function prepareActor(inputSd, rawItems = [], opts = {}) {
 
   // 11. Bulk and Encumbrance (PF2e Remaster)
   const strMod = abilityMod(sd, 'str');
-  sd.derived.bulk = calculateActorBulk(items, strMod);
+  sd.derived.bulk = calculateActorBulk(items, strMod, {
+    encumbered: num(ruleElements.values['inventory.bulk.encumberedAfterAddend']), max: num(ruleElements.values['inventory.bulk.maxAddend']),
+  });
 
   // 12. Battle form (animal form...): its overrides replace AC, speeds and size; a skill only when higher; senses and
   // resistances/weaknesses merge in. Only this prepared copy changes, never the stored actor.
@@ -340,6 +391,12 @@ export function prepareActor(inputSd, rawItems = [], opts = {}) {
   return sd;
 }
 
+/** Stored data with the calculated Hit Points: the stored maximum may be the default, or missing on a compendium creature. */
+export function withPreparedHp(sd, prepared) {
+  if (prepared?.hp) sd.hp = { ...sd.hp, value: num(prepared.hp.value), max: num(prepared.hp.max), temp: num(prepared.hp.temp) };
+  return sd;
+}
+
 export function normalizeCompendiumActorData(sd, type) {
   if (!sd || typeof sd !== 'object') return sd;
 
@@ -349,7 +406,7 @@ export function normalizeCompendiumActorData(sd, type) {
   }
 
   // Common HP normalization from ORC attributes.hp
-  if (sd.attributes?.hp && (!sd.hp || (sd.hp.max === 10 && sd.attributes.hp.max !== undefined))) {
+  if (sd.attributes?.hp && (!sd.hp || (sd.hp.max === 10 && sd.attributes.hp.max !== undefined && num(sd.attributes.hp.max) !== 10))) {
     sd.hp = {
       ...(sd.hp || {}),
       value: num(sd.attributes.hp.value ?? sd.attributes.hp.max),

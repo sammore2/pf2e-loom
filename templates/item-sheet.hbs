@@ -121,6 +121,9 @@
           <select class="tat-in" name="sd:attackAttribute">{{#each attackAttrOptions}}<option value="{{value}}"{{#if selected}} selected{{/if}}>{{value}}</option>{{/each}}</select>
         </label>
         <label class="tat-field">{{localize "pf2e.sheets.attackBonus"}} <input class="tat-in" type="number" name="sd:attackBonus" value="{{attackBonus}}" /></label>
+        <label class="tat-field">{{localize "pf2e.sheets.runePotency"}} <input class="tat-in" type="number" name="sd:runes.potency" value="{{runes.potency}}" min="0" max="4" /></label>
+        <label class="tat-field">{{localize "pf2e.sheets.runeStriking"}} <input class="tat-in" type="number" name="sd:runes.striking" value="{{runes.striking}}" min="0" max="4" /></label>
+        <label class="tat-field">{{localize "pf2e.sheets.runeProperty"}} <input class="tat-in" type="text" name="sd:runes.property" value="{{runes.property}}" placeholder="flaming, frost" /></label>
         <label class="tat-field">{{localize "pf2e.sheets.agile"}} <input type="checkbox" name="sd:agile"{{#if agile}} checked{{/if}} /></label>
         <label class="tat-field">{{localize "pf2e.sheets.finesse"}} <input type="checkbox" name="sd:finesse"{{#if finesse}} checked{{/if}} /></label>
         {{/if}}
@@ -130,6 +133,9 @@
         <label class="tat-field">{{localize "pf2e.sheets.dexCap"}} <input class="tat-in" type="number" name="sd:dexCap" value="{{dexCap}}" data-allow-null /></label>
         <label class="tat-field">{{localize "pf2e.sheets.checkPenalty"}} <input class="tat-in" type="number" name="sd:checkPenalty" value="{{checkPenalty}}" /></label>
         <label class="tat-field">{{localize "pf2e.sheets.speedPenalty"}} <input class="tat-in" type="number" name="sd:speedPenalty" value="{{speedPenalty}}" /></label>
+        <label class="tat-field">{{localize "pf2e.attributes.str"}} <input class="tat-in" type="number" name="sd:strength" value="{{strength}}" data-allow-null /></label>
+        <label class="tat-field">{{localize "pf2e.sheets.runePotency"}} <input class="tat-in" type="number" name="sd:runes.potency" value="{{runes.potency}}" min="0" max="4" /></label>
+        <label class="tat-field">{{localize "pf2e.sheets.runeResilient"}} <input class="tat-in" type="number" name="sd:runes.resilient" value="{{runes.resilient}}" min="0" max="4" /></label>
         <label class="tat-field">{{localize "pf2e.sheets.category"}} <input class="tat-in" type="text" name="sd:category" value="{{category}}" /></label>
         {{/if}}
 

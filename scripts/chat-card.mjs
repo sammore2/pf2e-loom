@@ -2,7 +2,9 @@ import { degreeOfSuccess } from './rules.mjs';
 import { localize } from './i18n.mjs';
 import { collectRuleElements } from './rule-elements.mjs';
 import { applyDegreeAdjustments } from './degree-adjustments.mjs';
-import { resolveActorPortrait, currentTargetIds, loadHolder, withRemovedConditions } from './utils.mjs';
+import { resolveActorPortrait, currentTargetIds, getActorType, itemsArray, loadHolder, withRemovedConditions } from './utils.mjs';
+import { getHeldShield, shieldHp } from './equipment.mjs';
+import { prepareActorRow, withPreparedHp } from './prepare-data.mjs';
 import { rollAttack, rollDamage, rollSpellAttack, rollSpellDamage, rollSpellSave } from './roll-engine.mjs';
 import { UNARMED_STRIKE } from './strike-actions.mjs';
 import { blastFromId } from './elemental-blast.mjs';
@@ -481,7 +483,7 @@ let chatClickListener = null;
 let autoApplyHooked = false;
 
 /** Applies damage (or healing) to one token: the actor for linked casts, the cast itself otherwise. */
-async function applyToTarget(tid, { amount, damageType = 'untyped', isHeal = false, isShield = false }) {
+export async function applyToTarget(tid, { amount, damageType = 'untyped', isHeal = false, isShield = false, isCritical = false }) {
   const loaded = await loadHolder(tid);
   if (!loaded) return;
   const { holder } = loaded;
@@ -490,6 +492,12 @@ async function applyToTarget(tid, { amount, damageType = 'untyped', isHeal = fal
   // An eidolon has its own resistances but shares its summoner's Hit Points
   const pool = (sd.summonerId && await loadHolder(sd.summonerId).catch(() => null)) || loaded;
   const poolSd = pool.holder.systemData || {};
+  // Maximum HP, resistances and the dying limit are calculated, the stored sheet does not have them
+  const prepared = prepareActorRow({ ...holder, items: itemsArray(holder.items) }).systemData || {};
+  const poolPrepared = pool === loaded ? prepared : prepareActorRow({ ...pool.holder, items: itemsArray(pool.holder.items) }).systemData || {};
+  // A creature straight from the compendium has its Hit Points only there until the first change
+  withPreparedHp(poolSd, poolPrepared);
+  const maxHp = num(poolSd.hp?.max);
   const beforeConditions = JSON.parse(JSON.stringify(poolSd.conditions || {}));
 
   const shouldHeal = isHeal || String(damageType).toLowerCase() === 'healing';
@@ -497,7 +505,6 @@ async function applyToTarget(tid, { amount, damageType = 'untyped', isHeal = fal
     const { systemData: updatedSd, healed } = applyHealingToActor(poolSd, amount);
     await window.Loom.api.put(pool.path, { systemData: { ...updatedSd, conditions: withRemovedConditions(beforeConditions, updatedSd.conditions) } });
     const curHp = updatedSd.hp?.value ?? 0;
-    const maxHp = updatedSd.hp?.max ?? 0;
     const note = localize('pf2e.chat.healingApplied', `${holderName} recovered ${healed} HP (${curHp}/${maxHp})`, {
       name: holderName,
       amount: healed,
@@ -511,22 +518,22 @@ async function applyToTarget(tid, { amount, damageType = 'untyped', isHeal = fal
   let shieldBlockOpts = null;
   if (isShield) {
     const items = Array.isArray(holder.items) ? holder.items : (holder.items?.contents || []);
-    const shieldItem = items.find((i) => i.type === 'shield' || (i.system?.category === 'shield' || i.data?.category === 'shield'));
+    const shieldItem = getHeldShield(items) || items.find((i) => i.type === 'shield');
     const shieldData = shieldItem ? (shieldItem.system ?? shieldItem.data ?? {}) : {};
     const hardness = Number(shieldData.hardness) || Number(sd.shield?.hardness) || 0;
-    const shieldHp = Number(shieldData.hp?.value ?? shieldData.hp) || Number(sd.shield?.hp?.value ?? sd.shield?.hp) || 0;
-    const bt = Number(shieldData.hp?.brokenThreshold) || Math.floor(shieldHp / 2);
+    const own = shieldItem ? shieldHp(shieldItem) : shieldHp({ system: sd.shield });
 
     const blockRes = calculateShieldBlock({
       damage: amount,
       hardness,
-      shieldHp,
-      brokenThreshold: bt,
+      shieldHp: own.value,
+      brokenThreshold: own.brokenThreshold,
     });
 
     if (shieldItem?.id && blockRes.damageToShield > 0) {
       try {
-        const updatedItemData = { ...shieldData, hp: { ...shieldData.hp, value: blockRes.newShieldHp } };
+        // hpMax remembers the full Hit Points: the broken threshold is half of them
+        const updatedItemData = { hp: typeof shieldData.hp === 'object' ? { ...shieldData.hp, value: blockRes.newShieldHp } : blockRes.newShieldHp, hpMax: own.max };
         await window.Loom.api.put(`/items/${encodeURIComponent(shieldItem.id)}`, { data: updatedItemData });
       } catch (err) {
         console.warn('[pf2e] Could not update shield item HP:', err);
@@ -536,16 +543,20 @@ async function applyToTarget(tid, { amount, damageType = 'untyped', isHeal = fal
   }
 
   const effectiveDmg = shieldBlockOpts ? shieldBlockOpts.damageToCharacter : amount;
-  const mitigation = mitigationFromActor(sd);
+  const mitigation = mitigationFromActor(prepared);
+  // Creatures die at 0 HP; characters, eidolons and companions start dying
+  const isNpc = !poolSd.summonerId && !poolSd.masterId && getActorType(pool.holder) !== 'character';
   const { systemData: updatedSd, report } = applyIncomingDamage(poolSd, {
     amount: effectiveDmg,
     damageType,
     mitigation,
+    isCritical,
+    isNpc,
+    ...(isNpc ? {} : { dyingMax: poolPrepared.derived?.dyingMax }),
   });
 
   await window.Loom.api.put(pool.path, { systemData: { ...updatedSd, conditions: withRemovedConditions(beforeConditions, updatedSd.conditions) } });
   const curHp = updatedSd.hp?.value ?? 0;
-  const maxHp = updatedSd.hp?.max ?? 0;
   const note = localize('pf2e.chat.damageApplied', `${holderName} took ${report.hpLost} damage (${curHp}/${maxHp})`, {
     name: holderName,
     amount: report.hpLost,
@@ -613,7 +624,7 @@ export async function autoApplyDamage(roll) {
   if (amount <= 0) return;
   for (const tid of m.targetIds) {
     try {
-      await applyToTarget(tid, { amount, damageType: String(m.damageType || 'untyped').toLowerCase(), isHeal: m.isHeal || String(m.damageType || '').toLowerCase() === 'healing' });
+      await applyToTarget(tid, { amount, damageType: String(m.damageType || 'untyped').toLowerCase(), isHeal: m.isHeal || String(m.damageType || '').toLowerCase() === 'healing', isCritical: !!m.critical });
     } catch (err) {
       console.error(`[pf2e] Failed to auto-apply damage to target ${tid}:`, err);
     }
@@ -655,11 +666,11 @@ export async function rollDamageFromCard(btn) {
  * Buttons on a cast or weapon card: attack, the targets' save (when `stat` is set), damage and healing.
  * Each target rolls its save against the spell DC, and the caster rolls the damage once.
  */
-export function renderSpellSaveBar({ actorId, itemId, castRank, dc, stat, basic, hasDamage, hasAttack = false, hasHealing = false, kind = 'spell', targets, castKey }) {
+export function renderSpellSaveBar({ actorId, itemId, castRank, dc, stat, basic, hasDamage, hasAttack = false, hasHealing = false, kind = 'spell', targets, castKey, traits = [] }) {
   const a = (v) => String(v ?? '').replace(/"/g, '&quot;');
   const statLabel = localize(`pf2e.defenses.${stat}`, stat);
   return `
-    <div class="pf2e-damage-application-bar pf2e-attack-damage-bar" data-actor-id="${a(actorId)}" data-item-id="${a(itemId)}" data-kind="${a(kind)}" data-cast-rank="${num(castRank)}" data-targets="${a(targets)}" data-cast-key="${a(castKey)}" data-dc="${num(dc)}" data-stat="${a(stat)}" data-basic="${!!basic}">
+    <div class="pf2e-damage-application-bar pf2e-attack-damage-bar" data-actor-id="${a(actorId)}" data-item-id="${a(itemId)}" data-kind="${a(kind)}" data-cast-rank="${num(castRank)}" data-targets="${a(targets)}" data-cast-key="${a(castKey)}" data-dc="${num(dc)}" data-stat="${a(stat)}" data-basic="${!!basic}" data-traits="${a(traits.join(','))}">
       ${hasAttack ? `<button type="button" class="pf2e-dmg-apply-btn pf2e-roll-dmg-btn" data-roll="attack">🎯 ${a(localize('pf2e.rollCategories.attack', 'Attack'))}</button>` : ''}
       ${stat ? `<button type="button" class="pf2e-dmg-apply-btn pf2e-roll-save-btn">🛡 ${a(localize('pf2e.chat.rollSave', 'Roll {stat} Save (DC {dc})', { stat: statLabel, dc: num(dc) }))}</button>` : ''}
       ${hasDamage ? `<button type="button" class="pf2e-dmg-apply-btn pf2e-roll-dmg-btn" data-crit="false">💥 ${a(localize('pf2e.chat.rollDamage', 'Roll Damage'))}</button>` : ''}
@@ -672,7 +683,7 @@ export function renderSpellSaveBar({ actorId, itemId, castRank, dc, stat, basic,
 export async function rollSaveFromCard(btn) {
   const bar = btn.closest('.pf2e-attack-damage-bar');
   if (!bar || !window.Loom?.api) return;
-  const { dc, stat, basic, targets, castKey } = bar.dataset;
+  const { dc, stat, basic, targets, castKey, traits } = bar.dataset;
   const ids = targets ? targets.split(',') : currentTargetIds();
   if (!ids.length) {
     window.Loom?.showToast?.(localize('pf2e.chat.noSaveTarget', 'Target a token to roll its saving throw.'), 'warning');
@@ -685,6 +696,7 @@ export async function rollSaveFromCard(btn) {
       dc: num(dc),
       statistic: stat,
       basic: basic === 'true',
+      traits: traits ? traits.split(',') : [],
       extra: { castKey, saverId: tid, saverName: loaded.holder.name, ts: Date.now() },
     });
   }
@@ -696,7 +708,7 @@ async function applySaveDamage(damage, save) {
   const amount = Math.floor(damage.total * basicSaveMultiplier(save.degree));
   if (amount <= 0) return;
   try {
-    await applyToTarget(save.saverId, { amount, damageType: damage.type });
+    await applyToTarget(save.saverId, { amount, damageType: damage.type, isCritical: save.degree === 'critFailure' });
   } catch (err) {
     console.error(`[pf2e] Failed to apply save damage to target ${save.saverId}:`, err);
   }

@@ -14,17 +14,34 @@ export function itemsArray(items) {
   return [];
 }
 
-/**
- * Gets the active worn armor item from actor items.
- * An armor item must have equipmentState === 'worn' (or legacy equipped === true).
- */
+/** Whether the sheet shows an item as equipped. Compendium items store `equipped` as an object. */
+export function isEquipped(item, state = 'worn') {
+  const data = item?.system ?? item?.data ?? {};
+  return data.equipmentState ? data.equipmentState === state : Boolean(data.equipped || data.worn);
+}
+
+/** Fundamental and property runes of a weapon or armor. Property runes come as a list, an indexed object or typed text. */
+export function itemRunes(item) {
+  const runes = (item?.system ?? item?.data ?? {}).runes || {};
+  const property = typeof runes.property === 'string' ? runes.property.split(',') : Object.values(runes.property || {});
+  return {
+    potency: num(runes.potency), striking: num(runes.striking), resilient: num(runes.resilient),
+    property: property.map((p) => String(p).trim().toLowerCase().replace(/[^a-z]/g, '')).filter(Boolean),
+  };
+}
+
+/** Hit Points of a shield. Items hold them as a number or as { value, max }; the broken threshold is half the maximum. */
+export function shieldHp(item) {
+  const data = item?.system ?? item?.data ?? {};
+  const value = num(data.hp?.value ?? data.hp);
+  const max = num(data.hpMax) || num(data.hp?.max) || value;
+  return { value, max, brokenThreshold: num(data.brokenThreshold) || Math.floor(max / 2) };
+}
+
+/** Gets the active worn armor item from actor items. */
 export function getWornArmor(items = []) {
   const list = itemsArray(items);
-  return list.find((i) => {
-    if (i?.type !== 'armor') return false;
-    const data = i.system ?? i.data ?? {};
-    return data.equipmentState === 'worn' || data.equipped === true;
-  }) || null;
+  return list.find((i) => i?.type === 'armor' && isEquipped(i)) || null;
 }
 
 /**
@@ -32,11 +49,7 @@ export function getWornArmor(items = []) {
  */
 export function getHeldShield(items = []) {
   const list = itemsArray(items);
-  return list.find((i) => {
-    if (i?.type !== 'shield') return false;
-    const data = i.system ?? i.data ?? {};
-    return data.equipmentState === 'held' || data.equipped === true;
-  }) || null;
+  return list.find((i) => i?.type === 'shield' && isEquipped(i, 'held')) || null;
 }
 
 /**
@@ -49,6 +62,7 @@ export function resolveArmorStats(armorItem, defaultArmor = {}) {
       dexCap: null,
       checkPenalty: 0,
       speedPenalty: 0,
+      strength: null,
       category: 'unarmored',
       name: 'Unarmored',
       itemId: null,
@@ -59,8 +73,10 @@ export function resolveArmorStats(armorItem, defaultArmor = {}) {
   return {
     acBonus: num(data.acBonus),
     dexCap: data.dexCap !== undefined && data.dexCap !== null && data.dexCap !== '' ? num(data.dexCap) : null,
-    checkPenalty: num(data.checkPenalty),
-    speedPenalty: num(data.speedPenalty),
+    // Compendium penalties are negative, typed ones may be positive
+    checkPenalty: Math.abs(num(data.checkPenalty)),
+    speedPenalty: Math.abs(num(data.speedPenalty)),
+    strength: data.strength === undefined || data.strength === null || data.strength === '' ? null : num(data.strength),
     category: data.category || 'unarmored',
     name: armorItem.name || 'Armor',
     itemId: armorItem.id,

@@ -37,9 +37,9 @@ export function derivedRollOptions(sd) {
 /**
  * Traits of a weapon or spell after the actor's ItemAlteration (traits) and AdjustStrike (weapon) rules.
  * `options` holds the roll options (actor, situation and the target's own options) for the predicates.
- * Returns a new array; the item and its traits are not changed.
+ * `property` is 'traits' or 'other-tags'. Returns a new array; the item and its traits are not changed.
  */
-export function alterTraits(item, traits, items, options) {
+export function alterTraits(item, traits, items, options, property = 'traits') {
   let out = Array.isArray(traits) ? traits.map((t) => String(t)) : [];
   const list = Array.isArray(items) ? items : [];
   const sources = list.some((i) => sameItem(i, item)) ? list : [...list, item];
@@ -53,8 +53,8 @@ export function alterTraits(item, traits, items, options) {
       let applies = false;
       if (rule.key === 'ItemAlteration') {
         const itemType = typeKey(String(rule.itemType ?? '').toLowerCase());
-        applies = rule.property === 'traits' && (itemType === type || targetsItem(rule.itemId, source, item));
-      } else if (rule.key === 'AdjustStrike' && isWeapon) {
+        applies = rule.property === property && (itemType === type || targetsItem(rule.itemId, source, item));
+      } else if (rule.key === 'AdjustStrike' && isWeapon && property === 'traits') {
         applies = (rule.property === 'traits' || rule.property === 'weapon-traits')
           && evaluatePredicate(rule.definition, optionSet);
       }

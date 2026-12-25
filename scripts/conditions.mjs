@@ -2,6 +2,7 @@
 // Condition definitions, classification metadata, modifier extraction, and turn transitions.
 // Compliant with Pathfinder 2e Remaster rules.
 import { createModifier } from './modifiers.mjs';
+import { SKILL_ABILITIES } from './config.mjs';
 
 function num(v) {
   const n = Number(v);
@@ -200,6 +201,24 @@ export function getConditionModifiers(conditions = {}) {
         }));
         break;
 
+      // These make the creature off-guard as well
+      case 'grabbed':
+      case 'restrained':
+      case 'paralyzed':
+      case 'confused':
+        modifiers.push(createModifier({
+          id: `condition-${conditionKey}-off-guard`, sourceId: `condition-${conditionKey}`, slug: 'off-guard',
+          label: 'Off-Guard', labelKey: 'pf2e.conditions.off-guard', type: 'circumstance', value: -2, selectors: ['ac'],
+        }));
+        break;
+
+      case 'fascinated':
+        modifiers.push(createModifier({
+          id: 'condition-fascinated', sourceId: 'condition-fascinated', slug: 'fascinated',
+          label: 'Fascinated', labelKey: 'pf2e.conditions.fascinated', type: 'status', value: -2, selectors: ['perception', ...Object.keys(SKILL_ABILITIES), 'lore'],
+        }));
+        break;
+
       case 'prone':
         modifiers.push(createModifier({
           id: 'condition-prone-attack',
@@ -320,7 +339,7 @@ export function getFlatCheckDC(conditionName, stupefiedVal = 0) {
 
 /**
  * Ticks conditions at the end of a combatant's turn.
- * Frightened decreases by 1 on turn end.
+ * Frightened decreases by 1 on turn end, stunned by the actions it took away.
  * Returns a new conditions object with expired conditions removed.
  *
  * @param {Record<string, any>} conditions
@@ -335,6 +354,12 @@ export function tickTurnEndConditions(conditions = {}) {
     } else {
       delete next.frightened;
     }
+  }
+  // The actions lost to stunned this turn come off its value
+  if (num(next.stunned)) {
+    const left = num(next.stunned) - (next.quickened ? 4 : 3);
+    if (left > 0) next.stunned = left;
+    else delete next.stunned;
   }
   return next;
 }
@@ -369,7 +394,8 @@ export function resolveTurnActions(conditions = {}, baseActions = 3) {
 
   // Slowed: reduces actions by value at start of turn
   if (actions > 0 && conditions.slowed) {
-    const slowVal = num(conditions.slowed);
+    // Actions lost to stunned count towards those lost to slowed
+    const slowVal = Math.max(0, num(conditions.slowed) - num(conditions.stunned));
     actions = Math.max(0, actions - slowVal);
   }
 

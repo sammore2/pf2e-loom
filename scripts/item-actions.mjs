@@ -208,7 +208,7 @@ export function renderItemButtons(actor, item, { effectsOnly = false } = {}) {
     for (const c of checks) {
       if (c.kind === 'save') {
         saves += renderSpellSaveBar({
-          actorId: actor?.id, itemId: item?.id, castRank: 0, dc: c.dc, stat: c.stat, basic: c.basic, hasDamage: false, targets: currentTargetIds().join(','), castKey,
+          actorId: actor?.id, itemId: item?.id, castRank: 0, dc: c.dc, traits: itemTraits(item), stat: c.stat, basic: c.basic, hasDamage: false, targets: currentTargetIds().join(','), castKey,
         });
       } else if (c.kind === 'flat') {
         buttons.push(button({ ...base, act: 'flat', dc: c.dc }, `🎲 ${localize('pf2e.rolls.flatCheck', 'Flat Check')} (${localize('pf2e.rolls.dc', 'DC')} ${c.dc})`));
@@ -357,6 +357,8 @@ export async function addCompendiumItem(actorId, uuid, depth = 0) {
   }
   return added;
 }
+
+const itemTraits = (item) => [(item?.system ?? item?.data)?.traits].flat().flatMap((t) => t?.value ?? t ?? []);
 
 const newCastKey = () => `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
@@ -516,7 +518,7 @@ export async function castSpell(actorId, itemId, { castRank: wantedRank = 0, slo
   const hasAttack = traits.includes('attack');
   const bar = hasAttack || stat || damage.length || healing.length
     ? renderSpellSaveBar({
-      actorId: actor.id, itemId: item.id, castRank, dc, stat, basic: !!save?.basic, hasAttack,
+      actorId: actor.id, itemId: item.id, castRank, dc, traits: [...traits, 'magical'], stat, basic: !!save?.basic, hasAttack,
       hasDamage: damage.length > 0, hasHealing: healing.length > 0, targets: currentTargetIds().join(','), castKey: newCastKey(),
     })
     : '';
@@ -620,6 +622,8 @@ export async function runItemButton(btn) {
     else if (sd && (sd.saves?.[defense] || sd[defense])) rollDc = 10 + num((sd.saves?.[defense] ?? sd[defense]).total);
   }
   if (act === 'attack') return rollCheck(actor, { label: name, modifier: num(modifier), dc: rollDc });
-  if (skill === 'perception') return rollPerception(actor, { label: name, dc: rollDc });
-  return rollSkill(actor, skill, { label: `${name} (${skillLabel(skill)})`, dc: rollDc });
+  // Bonuses for one action ("+2 to Trip") ask for it by name
+  const options = [`action:${kebab(name)}`, `self:action:slug:${kebab(name)}`, `check:statistic:${skill}`];
+  if (skill === 'perception') return rollPerception(actor, { label: name, dc: rollDc, options });
+  return rollSkill(actor, skill, { label: `${name} (${skillLabel(skill)})`, dc: rollDc, options });
 }

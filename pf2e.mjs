@@ -23,14 +23,14 @@ import { Pf2eVehicleSheet } from './scripts/vehicle-sheet.mjs';
 import { Pf2eItemSheet } from './scripts/item-sheet.mjs';
 import { Pf2eCompendiumBrowser } from './scripts/compendium-browser.mjs';
 import { Pf2eGmToolsDialog } from './scripts/gm-tools-sheet.mjs';
-import { registerChatWrapper, sendChatCard } from './scripts/chat-card.mjs';
+import { applyToTarget, registerChatWrapper, sendChatCard } from './scripts/chat-card.mjs';
 import { castSpell, useItemAction } from './scripts/item-actions.mjs';
 import { rollAttack } from './scripts/roll-engine.mjs';
 import { registerCombatInitiative } from './scripts/combat-initiative.mjs';
 import { initI18n, localize } from './scripts/i18n.mjs';
 import { registerItemTooltips } from './scripts/item-tooltips.mjs';
 import { turnStartHealing, turnStartExpiredItems } from './scripts/turn-start.mjs';
-import { itemsArray, num } from './scripts/utils.mjs';
+import { itemsArray, num, withRemovedConditions } from './scripts/utils.mjs';
 
 function prepareData(row) {
   return prepareActorRow(row);
@@ -108,6 +108,8 @@ async function applyTurnStart(combat) {
     const actor = await window.Loom.api.get(`/actors/${encodeURIComponent(cast.actorId)}?populate=true`);
     const items = itemsArray(actor?.items);
     const sd = prepareActorRow({ ...actor, items }).systemData;
+    // Raising a shield lasts until the start of the next turn
+    if (sd.rollOptions?.['self:shield:raised']) await window.Loom.api.put(`/actors/${encodeURIComponent(actor.id)}`, { systemData: { rollOptions: { 'self:shield:raised': false } } });
     const healed = turnStartHealing(sd, items);
     if (healed > 0) {
       await window.Loom.api.put(`/actors/${encodeURIComponent(actor.id)}`, { systemData: { hp: { value: num(sd.hp.value) + healed } } });
@@ -173,11 +175,13 @@ async function tickEndedTurnConditions(combat) {
         const latest = await window.Loom.api.get(holderPath);
         const latestConditions = latest?.systemData?.conditions || {};
         if (JSON.stringify(latestConditions) !== JSON.stringify(before)) continue;
-        await window.Loom.api.put(holderPath, { systemData: { ...(latest.systemData || {}), conditions: after } });
+        // Merged by the server: a condition that ended has to be named to go away
+        await window.Loom.api.put(holderPath, { systemData: { conditions: withRemovedConditions(before, after) } });
       }
 
       if (persistentResults.length > 0) {
         for (const res of persistentResults) {
+          if (res.total > 0) await applyToTarget(castId, { amount: res.total, damageType: res.damageType });
           const statusText = res.removed
             ? localize('pf2e.conditions.persistentRecovered')
             : localize('pf2e.conditions.persistentRemains');

@@ -291,6 +291,7 @@ export function normalizeItemData(raw, type = 'equipment') {
 
   // 4. Traits: unwrap { value: [...] } or array
   if (data.traits && typeof data.traits === 'object' && !Array.isArray(data.traits)) {
+    if (data.traits.otherTags?.length) data.otherTags = [...data.traits.otherTags];
     data.traits = Array.isArray(data.traits.value) ? [...data.traits.value] : [];
   } else if (Array.isArray(data.traits)) {
     data.traits = [...data.traits];
@@ -298,6 +299,7 @@ export function normalizeItemData(raw, type = 'equipment') {
 
   // 5. HP & AC & Hardness
   if (data.hp && typeof data.hp === 'object') {
+    if (type === 'shield') data.hpMax = Number(readValue(data.hp.max)) || 0;
     data.hp = readValue(data.hp.value) ?? readValue(data.hp.max) ?? 0;
   }
   if (data.hardness && typeof data.hardness === 'object') {
@@ -305,6 +307,12 @@ export function normalizeItemData(raw, type = 'equipment') {
   }
   if (data.acBonus && typeof data.acBonus === 'object') {
     data.acBonus = readValue(data.acBonus) ?? 0;
+  }
+
+  // Weapon damage { dice, die, damageType } becomes the text the item sheet edits
+  if (type === 'weapon' && data.damage && typeof data.damage === 'object') {
+    data.damageType = data.damage.damageType || data.damageType || '';
+    data.damage = data.damage.die ? `${Number(data.damage.dice) || 1}${data.damage.die}` : '';
   }
 
   // 6. Bulk & Quantity & Price
@@ -413,6 +421,7 @@ export async function loadHolder(tid) {
   const cast = await api.get(`/cast/${enc}`).catch(() => null);
   const linked = cast?.isLinked && cast.actorId;
   const path = linked ? `/actors/${encodeURIComponent(cast.actorId)}` : (cast ? `/cast/${enc}` : `/actors/${enc}`);
-  const holder = linked || !cast ? await api.get(path) : cast;
+  // With its items: armor, feats and effects decide its AC, resistances and saves
+  const holder = linked || !cast ? await api.get(`${path}?populate=true`) : cast;
   return holder ? { holder, path } : null;
 }

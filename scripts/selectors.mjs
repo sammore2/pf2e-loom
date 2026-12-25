@@ -10,8 +10,10 @@ const SELECTOR_MAP = {
   'saving-throw': ['saves'],
   'skill-check': [...SKILL_KEYS, 'lore'],
   'attack-roll': ['attack'],
-  'strike-attack-roll': ['attack'],
-  'strike-damage': ['damage'],
+  'melee-attack-roll': ['melee-attack'],
+  'ranged-attack-roll': ['ranged-attack'],
+  'spell-attack-roll': ['spell-attack'],
+  'lore-skill-check': ['lore'],
   damage: ['damage'],
   'land-speed': ['speed'],
   'all-speeds': ['speed'],
@@ -29,7 +31,11 @@ const SELECTOR_MAP = {
 export function expandSelector(selector) {
   const key = String(selector ?? '').trim().toLowerCase();
   if (!key) return [];
-  return SELECTOR_MAP[key] ? [...SELECTOR_MAP[key]] : [key];
+  if (SELECTOR_MAP[key]) return [...SELECTOR_MAP[key]];
+  const attribute = key.match(/^(str|dex|con|int|wis|cha)-(based|skill-check)$/);
+  if (attribute?.[2] === 'based') return [`${attribute[1]}-checks`];
+  if (attribute) return SKILL_KEYS.filter((k) => SKILL_ABILITIES[k] === attribute[1]);
+  return [key];
 }
 
 /**

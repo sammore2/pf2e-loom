@@ -9,10 +9,11 @@ function num(v) {
 }
 
 /**
- * @param {{ title: string, parts?: { label: string, value: number }[], dc?: number|null }} opts
+ * @param {{ title: string, parts?: { label: string, value: number }[], dc?: number|null, substitutes?: { label: string, value: number }[] }} opts
+ * `substitutes` are fixed results the player may take instead of the d20 (Assurance): the picked index comes back.
  * @returns {Promise<{ rollType: 'normal'|'fortune'|'misfortune', situational: number, dc: number|null, rollMode: string } | null>}
  */
-export function showRollDialog({ title, parts = [], dc = null }) {
+export function showRollDialog({ title, parts = [], dc = null, substitutes = [] }) {
   const container = document.createElement('div');
   container.className = 'pf2e-roll-dialog';
 
@@ -54,6 +55,15 @@ export function showRollDialog({ title, parts = [], dc = null }) {
     </div>
   `;
 
+  let substituteSelect = null;
+  if (substitutes.length) {
+    substituteSelect = document.createElement('select');
+    substituteSelect.className = 'tat-in';
+    substituteSelect.add(new Option(localize('pf2e.dialog.rollDie', 'Roll the d20'), ''));
+    substitutes.forEach((s, i) => substituteSelect.add(new Option(`${s.label}: ${s.value}`, String(i))));
+    container.append(substituteSelect);
+  }
+
   const situationalInput = container.querySelector('.pf2e-roll-dialog-situational');
   const dcInput = container.querySelector('.pf2e-roll-dialog-dc');
   const modeSelect = container.querySelector('.pf2e-roll-dialog-mode');
@@ -64,6 +74,7 @@ export function showRollDialog({ title, parts = [], dc = null }) {
     return v !== '' && Number.isFinite(Number(v)) ? Number(v) : null;
   };
   const getMode = () => modeSelect?.value || 'public';
+  const getSubstitute = () => (substituteSelect?.value ? Number(substituteSelect.value) : null);
 
   return LoomDialog.wait({
     window: { title },
@@ -74,19 +85,19 @@ export function showRollDialog({ title, parts = [], dc = null }) {
         action: 'fortune',
         label: labelFortune,
         variant: 'ghost',
-        callback: () => ({ rollType: 'fortune', situational: getSituational(), dc: getDC(), rollMode: getMode() }),
+        callback: () => ({ rollType: 'fortune', situational: getSituational(), dc: getDC(), rollMode: getMode(), substitute: getSubstitute() }),
       },
       {
         action: 'normal',
         label: labelRoll,
         variant: 'primary',
-        callback: () => ({ rollType: 'normal', situational: getSituational(), dc: getDC(), rollMode: getMode() }),
+        callback: () => ({ rollType: 'normal', situational: getSituational(), dc: getDC(), rollMode: getMode(), substitute: getSubstitute() }),
       },
       {
         action: 'misfortune',
         label: labelMisfortune,
         variant: 'ghost',
-        callback: () => ({ rollType: 'misfortune', situational: getSituational(), dc: getDC(), rollMode: getMode() }),
+        callback: () => ({ rollType: 'misfortune', situational: getSituational(), dc: getDC(), rollMode: getMode(), substitute: getSubstitute() }),
       },
     ],
   });

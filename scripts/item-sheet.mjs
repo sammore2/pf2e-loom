@@ -4,6 +4,7 @@
 // como chips. Forma segue o molde da ficha de item de referência do motor.
 import { LoomHandlebarsMixin, LoomItemSheet, api, effects } from '/_loom/sdk/index.js';
 import { ATTRIBUTE_KEYS, RANK_KEYS, ITEM_TYPE_ICON, ITEM_TYPE_LABEL, SKILL_ABILITIES } from './config.mjs';
+import { itemRunes } from './equipment.mjs';
 import { setPathValue, readValue, readDescription, readActionCost, normalizeItemData } from './utils.mjs';
 import { localize } from './i18n.mjs';
 
@@ -412,6 +413,8 @@ export class Pf2eItemSheet extends LoomHandlebarsMixin(LoomItemSheet) {
       group: v.group || '',
       range: v.range || '',
       attackBonus: v.attackBonus ?? 0,
+      runes: { ...v.runes, property: itemRunes({ system: v }).property.join(', ') },
+      strength: v.strength ?? '',
       agile: !!v.agile,
       finesse: !!v.finesse,
       acBonus: v.acBonus ?? 0,

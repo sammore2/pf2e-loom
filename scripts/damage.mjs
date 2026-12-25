@@ -21,6 +21,9 @@ export function basicSaveMultiplier(degree) {
   return { critSuccess: 0, success: 0.5, failure: 1, critFailure: 2 }[degree] ?? 1;
 }
 
+const PHYSICAL = ['bludgeoning', 'piercing', 'slashing', 'bleed'];
+const ENERGY = ['acid', 'cold', 'electricity', 'fire', 'force', 'sonic', 'vitality', 'void'];
+
 export function calculateDamageMitigation(damage, damageType = 'untyped', mitigation = {}) {
   const dmg = Math.max(0, num(damage));
   const type = String(damageType || '').toLowerCase();
@@ -33,11 +36,11 @@ export function calculateDamageMitigation(damage, damageType = 'untyped', mitiga
     return { effectiveDamage: 0, absorbed: dmg, weaknessAdded: 0, immune: true };
   }
 
-  // 2. Weakness
-  const weaknessVal = num(weaknesses[type] ?? weaknesses.all);
-
-  // 3. Resistance
-  const resistanceVal = num(resistances[type] ?? resistances.all);
+  // 2. Weakness and 3. resistance: only the highest that applies, among the type itself and its groups
+  const groups = [type, 'all', 'all-damage', ...(PHYSICAL.includes(type) ? ['physical'] : []), ...(ENERGY.includes(type) ? ['energy'] : [])];
+  const highest = (values) => Math.max(0, ...groups.map((g) => num(values[g])));
+  const weaknessVal = dmg > 0 ? highest(weaknesses) : 0;
+  const resistanceVal = highest(resistances);
 
   let effective = dmg + weaknessVal;
   const absorbed = Math.min(effective, resistanceVal);
@@ -88,7 +91,7 @@ export function applyDamageToActor(inputSd, damage, opts = {}) {
 
   // Handle taking damage while already dying
   if (sd.conditions.dying && remaining > 0) {
-    const threshold = dyingThreshold(num(sd.conditions.doomed));
+    const threshold = opts.dyingMax ?? dyingThreshold(num(sd.conditions.doomed));
     const increment = opts.isCritical ? 2 : 1;
     const wounded = Math.max(0, num(sd.conditions.wounded));
     sd.conditions.dying = num(sd.conditions.dying) + increment + wounded;
@@ -104,7 +107,7 @@ export function applyDamageToActor(inputSd, damage, opts = {}) {
       died = true;
     } else {
       // PC or special NPC enters Dying state
-      const threshold = dyingThreshold(num(sd.conditions.doomed));
+      const threshold = opts.dyingMax ?? dyingThreshold(num(sd.conditions.doomed));
       const wounded = Math.max(0, num(sd.conditions.wounded));
       const baseDying = opts.isCritical ? 2 : 1;
       const initialDying = baseDying + wounded;
@@ -236,11 +239,11 @@ export function calculateShieldBlock({ damage, hardness, shieldHp, brokenThresho
  *   died: boolean
  * }}
  */
-export function resolveRecoveryCheck(inputSd, degree) {
+export function resolveRecoveryCheck(inputSd, degree, dyingMax) {
   const sd = JSON.parse(JSON.stringify(inputSd || {}));
   sd.conditions = sd.conditions || {};
   const dying = Math.max(1, num(sd.conditions.dying));
-  const threshold = dyingThreshold(num(sd.conditions.doomed));
+  const threshold = dyingMax ?? dyingThreshold(num(sd.conditions.doomed));
 
   let dyingDelta = 0;
   let stable = false;
@@ -295,11 +298,11 @@ export function mitigationFromActor(systemData = {}) {
   const sd = systemData || {};
   const derived = sd.derived || {};
 
-  const rawImmunities = Array.isArray(sd.immunities)
-    ? sd.immunities
-    : Array.isArray(derived.immunities)
-      ? derived.immunities
-      : [];
+  // What the sheet lists by hand counts too: "fire 5" for a value, "fire" for an immunity
+  const typed = (key) => [sd.traits?.[key]].flat().filter((v) => typeof v === 'string' && v.trim());
+  const rawImmunities = [
+    ...(Array.isArray(sd.immunities) ? sd.immunities : []), ...(Array.isArray(derived.immunities) ? derived.immunities : []), ...typed('immunities').map((v) => v.trim().toLowerCase()),
+  ];
 
   const immunities = rawImmunities
     .map((imm) => (typeof imm === 'object' && imm?.type ? String(imm.type) : String(imm || '')))
@@ -307,6 +310,12 @@ export function mitigationFromActor(systemData = {}) {
 
   const resistances = { ...(derived.resistances || {}) };
   const weaknesses = { ...(derived.weaknesses || {}) };
+  for (const [key, target] of [['resistances', resistances], ['weaknesses', weaknesses]]) {
+    for (const entry of typed(key)) {
+      const [, type, value] = entry.toLowerCase().match(/^(.+?)\s+(\d+)$/) || [];
+      if (type) target[type] = Math.max(num(target[type]), num(value));
+    }
+  }
 
   return {
     immunities,
@@ -357,6 +366,7 @@ export function applyIncomingDamage(inputSd, opts = {}) {
   const applied = applyDamageToActor(inputSd, mitigated.effectiveDamage, {
     isNpc: !!opts.isNpc,
     isCritical: !!opts.isCritical,
+    dyingMax: opts.dyingMax,
   });
   return {
     systemData: applied.systemData,
@@ -381,8 +391,8 @@ export function applyIncomingDamage(inputSd, opts = {}) {
  * @param {number} dyingValue
  * @returns {{ natural: number, dc: number, degree: 'critSuccess' | 'success' | 'failure' | 'critFailure' }}
  */
-export function rollRecoveryFlatCheck(dyingValue) {
-  const dc = 10 + Math.max(1, num(dyingValue));
+export function rollRecoveryFlatCheck(dyingValue, dcChange = 0) {
+  const dc = 10 + Math.max(1, num(dyingValue)) + num(dcChange);
   const buf = new Uint32Array(1);
   crypto.getRandomValues(buf);
   const natural = (buf[0] % 20) + 1;

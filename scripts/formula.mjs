@@ -7,6 +7,7 @@ const FUNCTIONS = {
   ceil: (a) => Math.ceil(a),
   max: (...a) => Math.max(...a),
   min: (...a) => Math.min(...a),
+  clamp: (min, value, max) => Math.min(Math.max(value, min), max),
   gte: (a, b) => (a >= b ? 1 : 0),
   lte: (a, b) => (a <= b ? 1 : 0),
   gt: (a, b) => (a > b ? 1 : 0),

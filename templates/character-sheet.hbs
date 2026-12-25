@@ -797,6 +797,11 @@
             <button type="button" class="tat-pill-btn pf2e-toggle-btn{{#if rollOptions.cover}} is-active{{/if}}" data-action="toggle-roll-option" data-option="cover" title="{{localize "pf2e.toggles.coverHint"}}">
               <i class="fa-solid {{#if rollOptions.cover}}fa-circle-check{{else}}fa-circle{{/if}}"></i> {{localize "pf2e.toggles.cover"}}
             </button>
+            {{#if shield}}
+            <button type="button" class="tat-pill-btn pf2e-toggle-btn{{#if rollOptions.shieldRaised}} is-active{{/if}}" data-action="toggle-roll-option" data-option="self:shield:raised" title="{{localize "pf2e.actions.raiseShieldDesc"}}">
+              <i class="fa-solid {{#if rollOptions.shieldRaised}}fa-circle-check{{else}}fa-circle{{/if}}"></i> {{localize "pf2e.actions.raiseShield"}}
+            </button>
+            {{/if}}
             <button type="button" class="tat-pill-btn pf2e-toggle-btn{{#if rollOptions.flanking}} is-active{{/if}}" data-action="toggle-roll-option" data-option="flanking" title="{{localize "pf2e.toggles.flankingHint"}}">
               <i class="fa-solid {{#if rollOptions.flanking}}fa-circle-check{{else}}fa-circle{{/if}}"></i> {{localize "pf2e.toggles.flanking"}}
             </button>

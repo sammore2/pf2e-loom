@@ -6,13 +6,13 @@
 import { xpProgress } from './rules.mjs';
 import { LoomHandlebarsMixin, LoomActorSheet, api, windowManager, LoomDialog } from '/_loom/sdk/index.js';
 import { ATTRIBUTE_KEYS, SKILL_ABILITIES, SAVE_KEYS, CONDITIONS, RANK_KEYS, ITEM_TYPE_ICON } from './config.mjs';
-import { fmtMod, setPathValue, resolveActorPortrait, getItemType, getActorType, readValue, readDescription, readActionCost, normalizeItemData, promptLoomInput, withRemovedConditions } from './utils.mjs';
+import { fmtMod, setPathValue, resolveActorPortrait, getItemType, getActorType, readValue, readDescription, readActionCost, normalizeItemData, currentTargetIds, promptLoomInput, withRemovedConditions } from './utils.mjs';
 import { toggleNativeCondition, syncEquippedEffect, removeItemEffects, applyItemEffect } from './effects.mjs';
 import { getDefaultData } from './schema.mjs';
-import { getWornArmor, resolveArmorStats } from './equipment.mjs';
-import { prepareActorRow } from './prepare-data.mjs';
+import { getHeldShield, getWornArmor, resolveArmorStats, shieldHp } from './equipment.mjs';
+import { prepareActorRow, withPreparedHp } from './prepare-data.mjs';
 import { proficiencyBonus, multipleAttackPenalty } from './rules.mjs';
-import { buildStrike, itemData } from './checks.mjs';
+import { buildDamage, buildStrike, itemData } from './checks.mjs';
 import {
   rollCheck,
   rollSkill,
@@ -556,7 +556,8 @@ export class Pf2eCharacterSheet extends LoomHandlebarsMixin(LoomActorSheet) {
       actions: actionGlyph(readActionCost(idata) || '1'),
       atk: [fmtMod(strike0.total), fmtMod(strike1.total), fmtMod(strike2.total)],
       mapLabels: [`◆ ${fmtMod(strike0.total)}`, `◆ ${fmtMod(strike1.total)}`, `◆ ${fmtMod(strike2.total)}`],
-      damage: String(idata.damage || ''),
+      // What a hit rolls: runes, Strength and bonuses included
+      damage: [buildDamage(preparedDoc, item)].filter(Boolean).map((d) => [d.formula, ...d.extra.map((e) => `${e.formula} ${localize(`pf2e.damageTypes.${e.type}`, e.type)}`)].join(' + '))[0] || String(idata.damage || ''),
       traits,
       agile: strike0.traits.includes('agile'),
       reload: reloadState(item, preparedDoc.systemData),
@@ -785,11 +786,10 @@ export class Pf2eCharacterSheet extends LoomHandlebarsMixin(LoomActorSheet) {
     ];
 
     // Crafting tab mechanics
-    const craftingRank = sd.skills?.crafting?.rank || 'U';
+    const craftingRank = sd.skills?.crafting?.effectiveRank || sd.skills?.crafting?.rank || 'U';
     const craftingRankLabel = RANK_LABELS[craftingRank] || 'Destreinado';
     const intMod = num(sd.abilities?.int?.value);
-    const craftingProf = proficiencyBonus(craftingRank, level, false);
-    const craftingMod = intMod + craftingProf;
+    const craftingMod = num(sd.skills?.crafting?.total);
     const craftingDC = 14 + level + Math.floor(level / 3);
     const formulas = items.filter((i) => i.type === 'formula' || (i.system?.isFormula || i.data?.isFormula))
       .map((i) => ({
@@ -964,17 +964,15 @@ export class Pf2eCharacterSheet extends LoomHandlebarsMixin(LoomActorSheet) {
     }));
 
     // Detect equipped shield
-    const equippedShield = items.find((i) => i.type === 'shield' && (i.system?.equipped || i.data?.equipped));
+    const equippedShield = getHeldShield(items);
+    const shieldPoints = equippedShield ? shieldHp(equippedShield) : null;
     const shieldInfo = equippedShield ? {
       id: equippedShield.id,
       name: equippedShield.name,
       hardness: num(equippedShield.system?.hardness ?? equippedShield.data?.hardness),
-      hp: {
-        value: num(equippedShield.system?.hp?.value ?? equippedShield.data?.hp?.value),
-        max: num(equippedShield.system?.hp?.max ?? equippedShield.data?.hp?.max),
-      },
-      brokenThreshold: num(equippedShield.system?.brokenThreshold ?? equippedShield.data?.brokenThreshold),
-      isBroken: num(equippedShield.system?.hp?.value ?? equippedShield.data?.hp?.value) <= num(equippedShield.system?.brokenThreshold ?? equippedShield.data?.brokenThreshold),
+      hp: shieldPoints,
+      brokenThreshold: shieldPoints.brokenThreshold,
+      isBroken: shieldPoints.value <= shieldPoints.brokenThreshold,
     } : null;
 
     const defenseRanks = [
@@ -1067,7 +1065,7 @@ export class Pf2eCharacterSheet extends LoomHandlebarsMixin(LoomActorSheet) {
     const languages = Array.isArray(rawLanguages) ? rawLanguages : String(rawLanguages).split(',').map((s) => s.trim()).filter(Boolean);
     // Speeds: the higher of the stored value and the rule-element (BaseSpeed) value
     const derivedSpeeds = sd.derived?.baseSpeeds || {};
-    const landFt = Math.max(num(sd.speed ?? sd.movement?.land) || 25, Number(derivedSpeeds.land) || 0);
+    const landFt = num(sd.derived?.landSpeed) || 25;
     const landMeters = (Math.round((landFt / 5) * 1.5 * 10) / 10);
     const speeds = {
       land: landMeters,
@@ -1104,6 +1102,7 @@ export class Pf2eCharacterSheet extends LoomHandlebarsMixin(LoomActorSheet) {
         offGuard: Boolean(sd.rollOptions?.offGuard),
         cover: Boolean(sd.rollOptions?.cover),
         flanking: Boolean(sd.rollOptions?.flanking),
+        shieldRaised: Boolean(sd.rollOptions?.['self:shield:raised']),
       },
       toggles: sd.derived?.toggles || [],
       xp: xpProgress(sd.xp?.value),
@@ -2077,7 +2076,8 @@ export class Pf2eCharacterSheet extends LoomHandlebarsMixin(LoomActorSheet) {
       const mitigation = mitigationFromActor(this._prepared()?.systemData);
       let report = null;
       await this._updateSystemData((sd) => {
-        const out = applyIncomingDamage(sd, {
+        const out = applyIncomingDamage(withPreparedHp(sd, this._prepared()?.systemData), {
+          dyingMax: this._prepared()?.systemData?.derived?.dyingMax,
           amount: parsed.amount,
           damageType: parsed.damageType,
           isCritical,
@@ -2120,7 +2120,7 @@ export class Pf2eCharacterSheet extends LoomHandlebarsMixin(LoomActorSheet) {
       }
       let healed = 0;
       await this._updateSystemData((sd) => {
-        const out = applyHealingToActor(sd, amount);
+        const out = applyHealingToActor(withPreparedHp(sd, this._prepared()?.systemData), amount);
         healed = out.healed;
         return out.systemData;
       });
@@ -2135,8 +2135,9 @@ export class Pf2eCharacterSheet extends LoomHandlebarsMixin(LoomActorSheet) {
     if (action === 'recovery-check') {
       const dying = num(this.document?.systemData?.conditions?.dying);
       if (dying <= 0) return;
-      const check = rollRecoveryFlatCheck(dying);
-      await this._updateSystemData((sd) => resolveRecoveryCheck(sd, check.degree).systemData);
+      const derived = this._prepared()?.systemData?.derived || {};
+      const check = rollRecoveryFlatCheck(dying, derived.recoveryDC);
+      await this._updateSystemData((sd) => resolveRecoveryCheck(sd, check.degree, derived.dyingMax).systemData);
       void sendChatCard(this.document, {
         name: this.document?.name || 'PF2E',
         glyph: '☠',
@@ -2360,56 +2361,6 @@ export class Pf2eCharacterSheet extends LoomHandlebarsMixin(LoomActorSheet) {
       }
       return;
     }
-    if (action === 'add-spell-entry') {
-      await this._updateSystemData((sd) => {
-        sd.extraSpellcasting = Array.isArray(sd.extraSpellcasting) ? sd.extraSpellcasting : [];
-        sd.extraSpellcasting.push({
-          id: `entry-${Date.now()}`,
-          label: localize('pf2e.spellcasting.secondaryEntry', 'Secondary'),
-          tradition: 'divine',
-          type: 'spontaneous',
-          attribute: 'wis',
-          rank: 'T',
-          slots: { 1: { value: 1, max: 1 } },
-        });
-        return sd;
-      });
-      return;
-    }
-    if (action === 'remove-spell-entry') {
-      const entryId = target?.dataset?.entryId || id;
-      await this._updateSystemData((sd) => {
-        sd.extraSpellcasting = (Array.isArray(sd.extraSpellcasting) ? sd.extraSpellcasting : []).filter((e) => e?.id !== entryId);
-        return sd;
-      });
-      return;
-    }
-    if (action === 'extra-slot-expend' || action === 'extra-slot-recover') {
-      const entryId = target?.dataset?.entryId;
-      const rank = num(target?.dataset?.rank || id);
-      const delta = action === 'extra-slot-expend' ? -1 : 1;
-      if (entryId && rank >= 1 && rank <= 10) {
-        await this._updateSystemData((sd) => {
-          const entry = (Array.isArray(sd.extraSpellcasting) ? sd.extraSpellcasting : []).find((e) => e?.id === entryId);
-          if (entry) {
-            entry.slots = entry.slots || {};
-            const cur = entry.slots[rank] || { value: 0, max: 0 };
-            entry.slots[rank] = { value: Math.max(0, Math.min(num(cur.max), num(cur.value) + delta)), max: num(cur.max) };
-          }
-          return sd;
-        });
-      }
-      return;
-    }
-    if (action === 'set-spell-entry') {
-      const spellId = target?.dataset?.id || id;
-      const entryId = target?.value || '';
-      if (spellId) {
-        await api.put(`/items/${encodeURIComponent(spellId)}`, { data: { entryId } });
-        await this._reloadDocument();
-      }
-      return;
-    }
     if (action === 'unprepare-slot') {
       const rank = num(target?.dataset?.rank);
       const index = num(target?.dataset?.index);
@@ -2488,6 +2439,11 @@ export class Pf2eCharacterSheet extends LoomHandlebarsMixin(LoomActorSheet) {
       }
       return;
     }
+    if (action === 'roll-check') {
+      const armor = this._prepared()?.systemData?.armor || {};
+      window.Loom?.showToast?.(`${localize('pf2e.defenses.ac', 'AC')} ${num(armor.value)}${armor.breakdown ? `: ${armor.breakdown}` : ''}`, 'info');
+      return;
+    }
     if (action === 'toggle-roll-option') {
       const opt = target?.dataset?.option || id;
       if (opt) {
@@ -2496,56 +2452,6 @@ export class Pf2eCharacterSheet extends LoomHandlebarsMixin(LoomActorSheet) {
           sd.rollOptions[opt] = !sd.rollOptions[opt];
           return sd;
         });
-      }
-      return;
-    }
-    if (action === 'add-spell-entry') {
-      await this._updateSystemData((sd) => {
-        sd.extraSpellcasting = Array.isArray(sd.extraSpellcasting) ? sd.extraSpellcasting : [];
-        sd.extraSpellcasting.push({
-          id: `entry-${Date.now()}`,
-          label: localize('pf2e.spellcasting.secondaryEntry', 'Secondary'),
-          tradition: 'divine',
-          type: 'spontaneous',
-          attribute: 'wis',
-          rank: 'T',
-          slots: { 1: { value: 1, max: 1 } },
-        });
-        return sd;
-      });
-      return;
-    }
-    if (action === 'remove-spell-entry') {
-      const entryId = target?.dataset?.entryId || id;
-      await this._updateSystemData((sd) => {
-        sd.extraSpellcasting = (Array.isArray(sd.extraSpellcasting) ? sd.extraSpellcasting : []).filter((e) => e?.id !== entryId);
-        return sd;
-      });
-      return;
-    }
-    if (action === 'extra-slot-expend' || action === 'extra-slot-recover') {
-      const entryId = target?.dataset?.entryId;
-      const rank = num(target?.dataset?.rank || id);
-      const delta = action === 'extra-slot-expend' ? -1 : 1;
-      if (entryId && rank >= 1 && rank <= 10) {
-        await this._updateSystemData((sd) => {
-          const entry = (Array.isArray(sd.extraSpellcasting) ? sd.extraSpellcasting : []).find((e) => e?.id === entryId);
-          if (entry) {
-            entry.slots = entry.slots || {};
-            const cur = entry.slots[rank] || { value: 0, max: 0 };
-            entry.slots[rank] = { value: Math.max(0, Math.min(num(cur.max), num(cur.value) + delta)), max: num(cur.max) };
-          }
-          return sd;
-        });
-      }
-      return;
-    }
-    if (action === 'set-spell-entry') {
-      const spellId = target?.dataset?.id || id;
-      const entryId = target?.value || '';
-      if (spellId) {
-        await api.put(`/items/${encodeURIComponent(spellId)}`, { data: { entryId } });
-        await this._reloadDocument();
       }
       return;
     }
@@ -2607,7 +2513,7 @@ export class Pf2eCharacterSheet extends LoomHandlebarsMixin(LoomActorSheet) {
     if (action === 'downtime-craft') {
       const sd = this.document?.systemData || {};
       const charLevel = num(sd.level) || 1;
-      const craftingRank = sd.skills?.crafting?.rank || 'U';
+      const craftingRank = sd.skills?.crafting?.effectiveRank || sd.skills?.crafting?.rank || 'U';
       if (craftingRank === 'U') {
         window.Loom?.showToast?.(localize('pf2e.skills.crafting', 'Crafting requires Trained proficiency.'), 'warning');
         return;

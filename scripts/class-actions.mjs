@@ -33,60 +33,6 @@ export function classActionOptions(item, sd) {
   if (item?.name === 'Panache') {
     return { check: null, options: [{ key: 'panache', uuid: PANACHE_EFFECT }] };
   }
-  if (item?.name === 'Arcane Cascade') {
-    const bonus = level >= 15 ? 3 : level >= 7 ? 2 : 1;
-    return { check: null, options: [{ key: 'arcaneCascade', value: bonus, type: 'status' }] };
-  }
-  if (item?.name === 'Unleash Psyche') {
-    const maxRank = Math.max(1, Math.ceil(level / 2));
-    return {
-      check: null,
-      options: [{
-        key: 'unleashPsyche',
-        value: maxRank * 2,
-        type: 'status',
-        selector: 'spell-damage',
-      }],
-    };
-  }
-  if (item?.name === 'Devise a Strategem') {
-    const int = num(sd?.abilities?.int?.value);
-    return {
-      check: null,
-      options: [{
-        key: 'strategem',
-        value: int,
-        selector: 'strike-attack-roll',
-      }],
-    };
-  }
-  if (item?.name === 'Taunt') {
-    return {
-      check: null,
-      options: [{
-        key: 'taunt',
-        value: -1,
-        type: 'circumstance',
-        selector: 'attack-roll',
-      }],
-    };
-  }
-  if (item?.name === 'Channel Elements') {
-    return { check: null, options: [{ key: 'kineticAura', value: 0 }] };
-  }
-  if (item?.name === 'Shift Immanence') {
-    const bonus = level >= 15 ? 4 : level >= 9 ? 3 : 2;
-    return { check: null, options: [{ key: 'immanence', value: bonus, type: 'status' }] };
-  }
-  if (item?.name === 'Tactics' || item?.name === "Commander's Banner") {
-    return { check: null, options: [{ key: 'tactics', value: 1, type: 'status', selector: 'attack-roll' }] };
-  }
-  if (item?.name === 'Cursebound' || item?.name === "Oracle's Curse") {
-    return {
-      check: null,
-      options: [1, 2, 3, 4].map((n) => ({ key: `cursebound${n}`, value: -n, type: 'status', selector: 'all-checks' })),
-    };
-  }
   return null;
 }
 

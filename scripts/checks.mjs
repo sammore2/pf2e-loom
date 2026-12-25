@@ -9,6 +9,7 @@ import { collectRuleElements } from './rule-elements.mjs';
 import { evaluatePredicate } from './predicate.mjs';
 import { maxRank, RANK_ORDER } from './progression.mjs';
 import { itemsArray, readValue } from './utils.mjs';
+import { isEquipped, itemRunes } from './equipment.mjs';
 import { alterTraits, derivedRollOptions } from './item-alterations.mjs';
 
 function num(v) {
@@ -37,9 +38,10 @@ export function itemData(item) {
 }
 
 /** Roll options from the sheet's situational toggles (off-guard, cover, flanking). */
-function situationalOptions(sd) {
-  const options = [];
-  if (sd?.rollOptions?.offGuard) options.push('target:off-guard', 'target:flat-footed');
+export function situationalOptions(sd) {
+  // contextOptions: what this one roll is about (the target, the action or spell behind it), set by the roll engine
+  const options = Array.isArray(sd?.contextOptions) ? [...sd.contextOptions] : [];
+  if (sd?.rollOptions?.offGuard || sd?.rollOptions?.flanking) options.push('target:off-guard', 'target:flat-footed', 'target:condition:off-guard');
   if (sd?.rollOptions?.cover) options.push('self:cover');
   if (sd?.rollOptions?.flanking) options.push('self:flanking');
   return options;
@@ -52,7 +54,7 @@ function situationalOptions(sd) {
 function actorRuleElements(actor, sd, extraOptions = []) {
   const raw = actor?.items;
   const items = Array.isArray(raw) ? raw : Array.isArray(raw?.contents) ? raw.contents : [];
-  if (items.length === 0) return { modifiers: [], mapRules: [], rollTwice: [] };
+  if (items.length === 0) return { modifiers: [], mapRules: [], rollTwice: [], martialProficiencies: [], abilityMods: [] };
   return collectRuleElements(items, [...situationalOptions(sd), ...extraOptions], sd);
 }
 
@@ -64,13 +66,17 @@ export function strikeOptions(item, idata, ranged, rank = null) {
   const traits = Array.isArray(data.traits) ? data.traits.map((t) => String(t).toLowerCase()).filter(Boolean) : [];
   if (data.agile && !traits.includes('agile')) traits.push('agile');
   if (data.finesse && !traits.includes('finesse')) traits.push('finesse');
-  const options = ['item:type:weapon', ranged ? 'item:ranged' : 'item:melee'];
+  const options = ['item:type:weapon', ranged ? 'item:ranged' : 'item:melee', ...(data.otherTags || []).map((t) => `item:tag:${t}`)];
+  if (item?.id) options.push(`item:id:${item.id}`);
+  if (data.damageType) options.push(`item:damage:type:${data.damageType}`);
+  if (isEquipped(item, 'held')) options.push('item:equipped');
+  if (traits.some((t) => ['magical', 'arcane', 'divine', 'occult', 'primal'].includes(t)) || itemRunes(item).potency) options.push('item:magical');
   if (rank) options.push(`item:proficiency:rank:${RANK_ORDER[rank] ?? 0}`);
   for (const t of traits) options.push(`item:trait:${t}`, `item:${t}`);
   if (data.category) options.push(`item:category:${String(data.category).toLowerCase()}`);
   if (data.group) options.push(`item:group:${String(data.group).toLowerCase()}`);
   const name = kebab(item?.name);
-  if (name) options.push(`item:slug:${name}`, `item:base:${name}`);
+  if (name) options.push(`item:slug:${name}`, `item:base:${data.baseItem || name}`, `item:${data.baseItem || name}`);
   return options;
 }
 
@@ -89,7 +95,10 @@ function alteredWeapon(actor, sd, item, idata, { thrown = false, isRanged = fals
   const ranged = isWeaponRanged(weapon, { thrown, isRanged });
   const options = [...situationalOptions(sd), ...strikeOptions(item, weapon, ranged), ...derivedRollOptions(sd)];
   const altered = alterTraits(item, traits, itemsArray(actor?.items), options);
-  return { ...idata, traits: altered, agile: altered.includes('agile'), finesse: altered.includes('finesse') };
+  const final = { ...idata, traits: altered, agile: altered.includes('agile'), finesse: altered.includes('finesse') };
+  const tagOptions = [...situationalOptions(sd), ...strikeOptions(item, final, ranged), ...derivedRollOptions(sd)];
+  final.otherTags = alterTraits(item, idata.otherTags || idata.traits?.otherTags || [], itemsArray(actor?.items), tagOptions, 'other-tags');
+  return final;
 }
 
 export function isProficiencyWithoutLevel() {
@@ -119,7 +128,8 @@ export function isWeaponRanged(idata, opts = {}) {
   if (opts.thrown || opts.isRanged) return true;
   if (idata?.isRanged === true) return true;
   if (idata?.isRanged === false) return false;
-  const isThrown = (idata?.traits || []).some((t) => String(t).startsWith('thrown')) || !!idata?.thrown;
+  // `thrown-20` is a melee weapon that can be thrown; a bare `thrown` (javelin) is a ranged weapon
+  const isThrown = (idata?.traits || []).some((t) => String(t).startsWith('thrown-')) || !!idata?.thrown;
   if (isThrown && !opts.thrown) return false;
   const rangeText = String(idata?.range ?? '').trim();
   return rangeText !== '' && rangeText !== '0';
@@ -224,6 +234,27 @@ export function buildCheck(actor, {
   };
 }
 
+/** The weapon's own runes; unarmed attacks use those of the equipped handwraps of mighty blows. */
+function strikeRunes(actor, item, idata) {
+  const own = itemRunes(item);
+  if (idata.category !== 'unarmed' || own.potency || own.striking) return own;
+  const wraps = itemsArray(actor?.items).find((i) => /handwraps of mighty blows/i.test(i?.name || '') && isEquipped(i));
+  return wraps ? itemRunes(wraps) : own;
+}
+
+/** Proficiency rank with a weapon: its own, its category's and what MartialProficiency rules give. */
+export function strikeRank(actor, item, idata, ranged) {
+  const sd = actorData(actor);
+  const attackRanks = sd.derived?.attackRanks || {};
+  let rank = maxRank(idata.rank, attackRanks[idata.category]);
+  const options = [...situationalOptions(sd), ...strikeOptions(item, idata, ranged, rank)];
+  const optionSet = new Set(options);
+  for (const mp of actorRuleElements(actor, sd, options).martialProficiencies) {
+    if (evaluatePredicate(mp.definition, optionSet)) rank = maxRank(rank, mp.rank || attackRanks[mp.sameAs] || 'U');
+  }
+  return rank;
+}
+
 /** An eidolon's unarmed Strikes carry its summoner's runes (see summonerRunes in eidolon.mjs). */
 const eidolonUnarmed = (sd, idata) => Boolean(sd.summonerId) && idata.category === 'unarmed';
 
@@ -245,30 +276,26 @@ export function buildStrike(actor, item, { attackIndex = 0, withoutLevelOverride
   const directBonus = idata.bonus?.value ?? idata.bonus ?? (isNpcDirect ? idata.attackBonus : undefined);
   const isDirect = isNpcDirect && directBonus !== undefined && directBonus !== null;
 
-  let rank = maxRank(idata.rank, sd.derived?.attackRanks?.[idata.category]);
-  const baseStrikeOpts = [...situationalOptions(sd), ...strikeOptions(item, idata, ranged, rank)];
-  const mpList = actorRuleElements(actor, sd, baseStrikeOpts).martialProficiencies || [];
-  if (mpList.length) {
-    const optSet = new Set([...(sd.derived?.rollOptions || []), ...baseStrikeOpts]);
-    for (const mp of mpList) {
-      if (evaluatePredicate(mp.definition, optSet)) rank = maxRank(rank, mp.rank);
-    }
-  }
+  const rank = strikeRank(actor, item, idata, ranged);
+  const options = [...situationalOptions(sd), ...strikeOptions(item, idata, ranged, rank)];
+  const kind = ranged ? 'ranged' : 'melee';
+  const extraSelectors = ['strike-attack-roll', `${kind}-strike-attack-roll`, `${attrKey}-attack`,
+    ...(idata.category ? [`${idata.category}-attack-roll`] : []), ...(idata.group ? [`${idata.group}-group-attack-roll`] : []),
+    `${kebab(item?.name)}-attack`, ...itemSelectors(item, ['attack', 'attack-roll'])];
+  const runes = isDirect || eidolonUnarmed(sd, idata) ? null : strikeRunes(actor, item, idata);
   let base = 0;
   if (isDirect) {
     base = num(directBonus);
   } else {
-    const attrMod = num(sd.abilities?.[attrKey]?.value);
+    const better = actorRuleElements(actor, sd, options).abilityMods
+      .filter((a) => a.selectors.some((s) => ['attack', `${kind}-attack`, ...extraSelectors].includes(s))).map((a) => a.value);
+    const attrMod = Math.max(num(sd.abilities?.[attrKey]?.value), ...better);
     const prof = proficiencyBonus(rank, level, withoutLevel);
     const itemBonus = num(idata.attackBonus);
     base = attrMod + prof + itemBonus + (eidolonUnarmed(sd, idata) ? num(sd.runes?.attack) : 0);
   }
 
   const traits = Array.isArray(idata.traits) ? [...idata.traits] : [];
-
-  const selectors = ['all-checks', 'attack', 'strike', `${attrKey}-checks`];
-  if (ranged) selectors.push('ranged-attack');
-  else selectors.push('melee-attack');
 
   return buildCheck(actor, {
     statistic: 'attack',
@@ -279,15 +306,26 @@ export function buildStrike(actor, item, { attackIndex = 0, withoutLevelOverride
     isDirect: true,
     directTotal: base,
     withoutLevelOverride: withoutLevel,
-    extraModifiers,
+    // The rune is an item bonus, so it does not add to another one
+    extraModifiers: runes?.potency
+      ? [...extraModifiers, createModifier({ id: `rune-${item?.id}`, slug: 'weapon-potency', label: `+${runes.potency}`, type: 'item', value: runes.potency, selectors: ['attack'] })]
+      : extraModifiers,
     traits,
-    extraOptions: [...situationalOptions(sd), ...strikeOptions(item, idata, ranged, rank)],
-    extraSelectors: itemSelectors(item, ['attack', 'attack-roll']),
+    extraOptions: options,
+    extraSelectors,
   });
 }
 
+// Property runes that add dice to every hit: [dice, type]
+const RUNE_DICE = {
+  flaming: ['1d6', 'fire'], frost: ['1d6', 'cold'], shock: ['1d6', 'electricity'], thundering: ['1d6', 'sonic'], corrosive: ['1d6', 'acid'],
+  brilliant: ['1d4', 'fire'], decaying: ['1d4', 'void'], wounding: ['1d6', 'bleed', true], ashen: ['1d4', 'fire', true],
+};
+const DIE_STEPS = [4, 6, 8, 10, 12];
+
 /**
- * Builds damage formula and metadata for a weapon item.
+ * Builds damage formula and metadata for a weapon item. `extra` lists damage of other types, rolled apart so that
+ * resistances and weaknesses reach each type, and `persistent` what the target keeps burning or bleeding with.
  */
 export function buildDamage(actor, item, { critical = false, thrown = false, isRanged = false } = {}) {
   const sd = actorData(actor);
@@ -298,32 +336,25 @@ export function buildDamage(actor, item, { critical = false, thrown = false, isR
     dmgFormula = rolls.join(' + ');
   }
   if (!dmgFormula) return null;
+  // Melee and thrown attacks add Str modifier to damage; normal ranged does not
+  // For NPCs with direct formulas (e.g. 2d8+5), do not double add Str
+  const isNpcDirect = isStatBlock(actor, sd) || item?.type === 'melee' || !!idata.isDirect;
+  const runes = isNpcDirect || eidolonUnarmed(sd, idata) ? null : strikeRunes(actor, item, idata);
+  if (runes?.striking) dmgFormula = dmgFormula.replace(/^(\d+)d/, (_, n) => `${Math.max(Number(n), 1 + runes.striking)}d`);
   // Striking rune: the dice are multiplied (striking 2, greater 3, major 4)
   if (eidolonUnarmed(sd, idata) && num(sd.runes?.striking) > 0) dmgFormula = dmgFormula.replace(/^(\d+)d/, (_, n) => `${Number(n) * (1 + num(sd.runes.striking))}d`);
 
   const ranged = isWeaponRanged(idata, { thrown, isRanged });
   const isThrown = (idata?.traits || []).some((t) => String(t).startsWith('thrown')) || !!idata?.thrown;
 
-  // Melee and thrown attacks add Str modifier to damage; normal ranged does not
-  // For NPCs with direct formulas (e.g. 2d8+5), do not double add Str
-  const isNpcDirect = isStatBlock(actor, sd) || item?.type === 'melee' || !!idata.isDirect;
-  const strMod = isNpcDirect ? 0 : num(sd.abilities?.str?.value) + num(sd.derived?.specialization);
-  const addStr = !isNpcDirect && (!ranged || (thrown && isThrown));
-  const baseFormula = weaponDamageFormula(dmgFormula, strMod, !addStr);
-
   // Roll options of the weapon and situation, for predicates on modifiers and damage dice
-  let rank = maxRank(idata.rank, sd.derived?.attackRanks?.[idata.category]);
-  const baseStrikeOpts = [...situationalOptions(sd), ...strikeOptions(item, idata, ranged, rank)];
-  const mpList = actorRuleElements(actor, sd, baseStrikeOpts).martialProficiencies || [];
-  if (mpList.length) {
-    const optSet = new Set([...(sd.derived?.rollOptions || []), ...baseStrikeOpts]);
-    for (const mp of mpList) {
-      if (evaluatePredicate(mp.definition, optSet)) rank = maxRank(rank, mp.rank);
-    }
-  }
+  const rank = strikeRank(actor, item, idata, ranged);
   const options = [...situationalOptions(sd), ...strikeOptions(item, idata, ranged, rank)];
   // The weapon's own `<id>-damage` selector reaches a modifier of a ChoiceSet that picked this weapon
-  const damageSelectors = [...(ranged ? ['ranged-damage', 'damage'] : ['melee-damage', 'damage']), ...itemSelectors(item, ['damage'])];
+  const kind = ranged ? 'ranged' : 'melee';
+  const damageSelectors = [`${kind}-damage`, 'damage', 'attack-damage', 'strike-damage', `${kind}-strike-damage`,
+    idata.category === 'unarmed' ? 'unarmed-damage' : 'weapon-damage', ...(idata.group ? [`${idata.group}-weapon-group-damage`] : []),
+    `${kebab(item?.name)}-damage`, ...itemSelectors(item, ['damage', `${kind}-damage`])];
 
   // Condition and item rule modifiers to damage (e.g. enfeebled, flat modifiers)
   const conditionMods = getConditionModifiers(sd.conditions);
@@ -341,6 +372,18 @@ export function buildDamage(actor, item, { critical = false, thrown = false, isR
 
   const extraCritDice = [];
   const extraNormalDice = [];
+  const typedDice = [];
+  const persistent = [];
+  const baseType = idata.damageType || '';
+  const addDice = (dice, type, isPersistent = false) => {
+    if (isPersistent) persistent.push({ formula: dice, type });
+    else if (type && type !== 'precision' && baseType && type !== baseType) typedDice.push({ formula: dice, type });
+    else extraNormalDice.push(dice);
+  };
+  for (const name of runes?.property || []) {
+    const rune = RUNE_DICE[name.replace(/^greater|greater$/, '')];
+    if (rune) addDice(...rune);
+  }
 
   for (const dd of rules.damageDice || []) {
     const matchesSelector = (dd.selectors || []).some((s) => selectors.includes(s));
@@ -350,9 +393,9 @@ export function buildDamage(actor, item, { critical = false, thrown = false, isR
     if (dd.critical === true) {
       if (critical) extraCritDice.push(diceStr);
     } else if (dd.critical === false) {
-      if (!critical) extraNormalDice.push(diceStr);
+      if (!critical) addDice(diceStr, dd.damageType, dd.category === 'persistent');
     } else {
-      extraNormalDice.push(diceStr);
+      addDice(diceStr, dd.damageType, dd.category === 'persistent');
     }
   }
 
@@ -362,8 +405,16 @@ export function buildDamage(actor, item, { critical = false, thrown = false, isR
     if (!alt.selectors.some((s) => selectors.includes(s))) continue;
     if (alt.property === 'damage-type' && typeof alt.value === 'string' && !alt.value.includes('{')) {
       finalDamageType = alt.value.trim().toLowerCase();
-    } else if (alt.property === 'dice-faces' && typeof alt.value === 'string' && /^d\d+$/.test(alt.value.trim())) {
-      const targetFaces = Number(alt.value.trim().slice(1));
+    } else if (alt.property === 'dice-number' && alt.value !== null) {
+      dmgFormula = dmgFormula.replace(/(\d+)d/, (m, c) => {
+        const n = { add: Number(c) + alt.value, subtract: Number(c) - alt.value, override: alt.value, upgrade: Math.max(Number(c), alt.value), downgrade: Math.min(Number(c), alt.value) }[alt.mode];
+        return n >= 1 ? `${Math.floor(n)}d` : m;
+      });
+    } else if (alt.property === 'dice-faces') {
+      // Without a value an upgrade is one step
+      const step = DIE_STEPS.indexOf(Number(dmgFormula.match(/d(\d+)/)?.[1]));
+      const targetFaces = alt.value ?? (step < 0 ? null : DIE_STEPS[Math.min(4, Math.max(0, step + (alt.mode === 'downgrade' ? -1 : 1)))]);
+      if (!DIE_STEPS.includes(targetFaces)) continue;
       dmgFormula = dmgFormula.replace(/(\d+)d(\d+)/, (m, c, f) => {
         const cur = Number(f);
         if (alt.mode === 'upgrade' && targetFaces <= cur) return m;
@@ -373,12 +424,34 @@ export function buildDamage(actor, item, { critical = false, thrown = false, isR
     }
   }
 
-  let formula = weaponDamageFormula(dmgFormula, strMod, !addStr);
+  const traits = (idata.traits || []).map(String);
+  const traitDie = (name) => Number(traits.find((t) => t.startsWith(`${name}-d`))?.split('-d')[1]) || 0;
+  if (critical && !isNpcDirect) {
+    // Fatal turns every weapon die into its size and adds one; deadly adds dice, more with better striking runes
+    const fatal = traitDie('fatal');
+    if (fatal) {
+      dmgFormula = dmgFormula.replace(/(\d+)d\d+/, `$1d${fatal}`);
+      extraCritDice.push(`1d${fatal}`);
+    }
+    const striking = runes?.striking ?? num(sd.runes?.striking);
+    if (traitDie('deadly')) extraCritDice.push(`${Math.max(1, striking)}d${traitDie('deadly')}`);
+  }
+
+  // Strength (or a better attribute from a rule, like a thief's Dexterity); ranged attacks add it only when thrown or propulsive
+  const better = rules.abilityMods.filter((a) => a.selectors.some((s) => selectors.includes(s))).map((a) => a.value);
+  const str = num(sd.abilities?.str?.value);
+  let attribute = 0;
+  if (!isNpcDirect) {
+    if (!ranged || isThrown) attribute = Math.max(str, ...better);
+    else if (traits.includes('propulsive')) attribute = str > 0 ? Math.floor(str / 2) : str;
+    attribute += num(sd.derived?.specialization);
+  }
+  let formula = weaponDamageFormula(dmgFormula, attribute);
   if (extraNormalDice.length > 0) {
     formula = `${formula} + ${extraNormalDice.join(' + ')}`;
   }
   // damageBonus: a flat bonus of the weapon, e.g. the status bonus of an Elemental Blast with 2 actions
-  const flat = resolved.total + num(idata.damageBonus);
+  const flat = resolved.total + num(idata.damageBonus) + num(readValue(idata.bonusDamage));
   if (flat !== 0) {
     formula = `${formula} ${flat >= 0 ? '+' : '-'} ${Math.abs(flat)}`;
   }
@@ -390,8 +463,19 @@ export function buildDamage(actor, item, { critical = false, thrown = false, isR
     }
   }
 
+  // Splash is never doubled
+  const splash = isNpcDirect ? 0 : num(readValue(idata.splashDamage));
+  if (splash > 0) formula = `${formula} + ${splash}`;
+
+  const extra = [...new Set(typedDice.map((d) => d.type))].map((type) => {
+    const dice = typedDice.filter((d) => d.type === type).map((d) => d.formula).join(' + ');
+    return { type, formula: critical ? `2 * (${dice})` : dice };
+  });
+
   return {
     formula,
+    extra,
+    persistent,
     critical: !!critical,
     isRanged: ranged,
     damageType: finalDamageType,

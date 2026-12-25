@@ -17,13 +17,14 @@ function num(v) {
  */
 export function parseItemBulk(rawBulk, quantity = 1) {
   const qty = Math.max(1, num(quantity) || 1);
-  const str = String(rawBulk ?? '').trim().toUpperCase();
+  const str = String((rawBulk && typeof rawBulk === 'object' ? rawBulk.value : rawBulk) ?? '').trim().toUpperCase();
 
   if (!str || str === '0' || str === '—' || str === '-') {
     return { bulk: 0, light: 0 };
   }
 
-  if (str === 'L') {
+  // Compendium light items weigh 0.1
+  if (str === 'L' || str === '0.1') {
     return { bulk: 0, light: qty };
   }
 
@@ -36,6 +37,7 @@ export function parseItemBulk(rawBulk, quantity = 1) {
  *
  * @param {any[]} items List of item objects
  * @param {number} [strMod=0] Actor's Strength modifier
+ * @param {{ encumbered?: number, max?: number }} [extra] What feats add to each limit
  * @returns {{
  *   totalBulk: number,
  *   rawLight: number,
@@ -46,7 +48,7 @@ export function parseItemBulk(rawBulk, quantity = 1) {
  *   hasCycle: boolean
  * }}
  */
-export function calculateActorBulk(items = [], strMod = 0) {
+export function calculateActorBulk(items = [], strMod = 0, extra = {}) {
   const visited = new Set();
   let totalNumeric = 0;
   let totalLight = 0;
@@ -67,8 +69,8 @@ export function calculateActorBulk(items = [], strMod = 0) {
   }
 
   const effectiveBulk = totalNumeric + Math.floor(totalLight / 10);
-  const encumberedLimit = 5 + num(strMod);
-  const maxLimit = 10 + num(strMod);
+  const encumberedLimit = 5 + num(strMod) + num(extra.encumbered);
+  const maxLimit = 10 + num(strMod) + num(extra.max);
 
   return {
     totalBulk: effectiveBulk,

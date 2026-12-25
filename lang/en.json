@@ -214,6 +214,10 @@
       "group": "Group",
       "range": "Range",
       "attackAttribute": "Attack attribute",
+      "runePotency": "Potency rune",
+      "runeStriking": "Striking rune",
+      "runeResilient": "Resilient rune",
+      "runeProperty": "Property runes",
       "attackBonus": "Attack bonus",
       "agile": "agile",
       "finesse": "Finesse",
@@ -512,18 +516,7 @@
       "failure": "Failure",
       "personalAntithesis": "Personal Antithesis",
       "mortalWeakness": "Mortal Weakness",
-      "panache": "Panache",
-      "arcaneCascade": "Arcane Cascade",
-      "unleashPsyche": "Unleash Psyche",
-      "strategem": "Devise a Strategem",
-      "taunt": "Taunt",
-      "kineticAura": "Kinetic Aura",
-      "immanence": "Immanence",
-      "tactics": "Tactics",
-      "cursebound1": "Cursebound 1",
-      "cursebound2": "Cursebound 2",
-      "cursebound3": "Cursebound 3",
-      "cursebound4": "Cursebound 4"
+      "panache": "Panache"
     },
     "companion": {
       "sheet": "Sheet",
@@ -616,6 +609,7 @@
     },
     "dialog": {
       "situationalBonus": "Situational Bonus?",
+      "rollDie": "Roll the d20",
       "targetDc": "Target DC (optional)",
       "rollMode": "Roll Mode",
       "public": "Public",

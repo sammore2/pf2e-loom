@@ -7,7 +7,7 @@ import { LoomHandlebarsMixin, LoomActorSheet, api, windowManager } from '/_loom/
 import { ATTRIBUTE_KEYS, CONDITIONS, RANK_KEYS, SAVE_KEYS, SKILL_ABILITIES } from './config.mjs';
 import { fmtMod, setPathValue, resolveActorPortrait, getItemType, readValue, readDescription, readActionCost, normalizeItemData, promptLoomInput, loadHolder, withRemovedConditions } from './utils.mjs';
 import { getDefaultData } from './schema.mjs';
-import { prepareActorRow } from './prepare-data.mjs';
+import { prepareActorRow, withPreparedHp } from './prepare-data.mjs';
 import { proficiencyBonus, multipleAttackPenalty } from './rules.mjs';
 import { buildStrike, itemData } from './checks.mjs';
 import { rollCheck, rollSkill, rollSave, rollPerception, rollAttack, rollDamage } from './roll-engine.mjs';
@@ -484,7 +484,7 @@ export class Pf2eNpcSheet extends LoomHandlebarsMixin(LoomActorSheet) {
       const mitigation = mitigationFromActor(this._prepared()?.systemData);
       let report = null;
       await this._updateSystemData((sd) => {
-        const out = applyIncomingDamage(sd, {
+        const out = applyIncomingDamage(this.document?.systemData?.summonerId ? sd : withPreparedHp(sd, this._prepared()?.systemData), {
           amount: parsed.amount,
           damageType: parsed.damageType,
           isCritical,
@@ -528,7 +528,7 @@ export class Pf2eNpcSheet extends LoomHandlebarsMixin(LoomActorSheet) {
       }
       let healed = 0;
       await this._updateSystemData((sd) => {
-        const out = applyHealingToActor(sd, amount);
+        const out = applyHealingToActor(this.document?.systemData?.summonerId ? sd : withPreparedHp(sd, this._prepared()?.systemData), amount);
         healed = out.healed;
         return out.systemData;
       });

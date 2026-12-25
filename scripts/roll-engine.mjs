@@ -1,6 +1,8 @@
 import { SKILL_ABILITIES, SAVE_KEYS } from './config.mjs';
-import { multipleAttackPenalty } from './rules.mjs';
-import { buildStrike, buildDamage, isWeaponRanged, itemData, strikeOptions } from './checks.mjs';
+import { multipleAttackPenalty, proficiencyBonus } from './rules.mjs';
+import { getSetting } from './settings.mjs';
+import { resolveModifiers } from './modifiers.mjs';
+import { buildStrike, buildDamage, isWeaponRanged, itemData, kebab, strikeOptions, strikeRank } from './checks.mjs';
 import { reloadState } from './reload.mjs';
 import { prepareActorRow } from './prepare-data.mjs';
 import { localize } from './i18n.mjs';
@@ -25,10 +27,32 @@ function autoApplyMeta(targetIds) {
   return { targetIds, autoApply: true, rollKey: `${Date.now()}-${Math.random().toString(36).slice(2)}`, ts: Date.now() };
 }
 
-function getPreparedActor(actor) {
+/** Prepares a copy of the actor for one roll; `options` say what the roll is about (target, action, spell traits). */
+function getPreparedActor(actor, options = []) {
   if (!actor) return null;
   const cloneDoc = JSON.parse(JSON.stringify(actor));
+  if (options.length && cloneDoc.systemData) cloneDoc.systemData.contextOptions = options;
   return prepareActorRow(cloneDoc);
+}
+
+const OFF_GUARD = ['off-guard', 'prone', 'grabbed', 'restrained', 'paralyzed', 'confused', 'unconscious', 'blinded'];
+const isOffGuard = (sd) => OFF_GUARD.some((c) => sd?.conditions?.[c]);
+
+/** What the first target is, for the rules of the attacker that ask about it; empty without a target. */
+async function targetOptions(targetIds) {
+  if (!targetIds?.length) return [];
+  const row = getPreparedActor((await loadHolder(targetIds[0]).catch(() => null))?.holder);
+  const sd = row?.systemData;
+  if (!sd) return [];
+  const size = sd.traits?.size?.value ?? sd.traits?.size;
+  const traits = [sd.traits?.value ?? sd.traits].flat().filter((t) => typeof t === 'string');
+  return [
+    ...(isOffGuard(sd) ? ['target:condition:off-guard', 'target:off-guard', 'target:flat-footed'] : []),
+    ...Object.entries(sd.conditions || {}).filter(([, v]) => v).map(([k]) => `target:condition:${k}`),
+    ...traits.map((t) => `target:trait:${t.toLowerCase()}`),
+    ...(Number.isFinite(Number(sd.level)) ? [`target:level:${Number(sd.level)}`] : []),
+    ...(typeof size === 'string' ? [`target:size:${['tiny', 'sm', 'med', 'lg', 'huge', 'grg'].indexOf(size)}`] : []),
+  ];
 }
 
 async function baseRoll({ label, modifier = 0, actor = null, dc = null, rollType = '', parts = null, extraMeta = {} }) {
@@ -41,7 +65,10 @@ async function baseRoll({ label, modifier = 0, actor = null, dc = null, rollType
       try {
         const target = await loadHolder(targetIds[0]);
         const sd = getPreparedActor(target?.holder)?.systemData;
-        const targetAC = num(sd?.armor?.value ?? sd?.ac);
+        let targetAC = num(sd?.armor?.value ?? sd?.ac?.value ?? sd?.ac);
+        // The attacker's off-guard and flanking toggles, unless the target's own conditions already lowered its AC
+        const toggles = actorData(actor).rollOptions || {};
+        if ((toggles.offGuard || toggles.flanking || toggles['target:condition:off-guard']) && !isOffGuard(sd)) targetAC -= 2;
         if (targetAC > 0) {
           initialDC = targetAC;
           extraMeta.targetName = target.holder.name;
@@ -54,10 +81,7 @@ async function baseRoll({ label, modifier = 0, actor = null, dc = null, rollType
 
   const { showRollDialog } = await import('./roll-dialog.mjs');
   const dialogParts = parts || [{ label: 'Modifier', value: num(modifier) }];
-  const choice = await showRollDialog({ title: label, parts: dialogParts, dc: initialDC });
-  if (!choice) return null;
 
-  const totalBonus = num(modifier) + num(choice.situational);
   // RollTwice, Note, and SubstituteRoll rules that answer this roll's selectors
   const items = Array.isArray(actor?.items) ? actor.items : [];
   const wanted = new Set(rollSelectors(extraMeta, rollType));
@@ -67,7 +91,16 @@ async function baseRoll({ label, modifier = 0, actor = null, dc = null, rollType
   const matchesSelector = (r) => r.selectors.some((s) => s === 'all' || wanted.has(s));
   const rollTwice = collected ? collected.rollTwice.filter(matchesSelector) : [];
   const matchedNotes = collected ? collected.notes.filter(matchesSelector) : [];
-  const sub = collected ? collected.substituteRolls.find(matchesSelector) : null;
+  const substitutes = collected ? collected.substituteRolls.filter(matchesSelector) : [];
+
+  const choice = await showRollDialog({ title: label, parts: dialogParts, dc: initialDC, substitutes: substitutes.filter((s) => !s.required) });
+  if (!choice) return null;
+  const sub = substitutes.find((s) => s.required) || substitutes.filter((s) => !s.required)[choice.substitute ?? -1] || null;
+  // Assurance counts the proficiency bonus alone
+  const entry = sub?.slug === 'assurance' ? actorData(actor).skills?.[extraMeta.skill] : null;
+  const totalBonus = entry
+    ? proficiencyBonus(entry.effectiveRank || entry.rank, num(actorData(actor).level), getSetting('proficiencyWithoutLevel', false) === true)
+    : num(modifier) + num(choice.situational);
   const diceExpr = sub ? String(sub.value) : rollDiceExpr(choice.rollType, rollTwice);
 
   const formula = totalBonus !== 0 ? `${diceExpr} + ${totalBonus}` : diceExpr;
@@ -113,8 +146,8 @@ export async function rollCheck(actor, { label = null, modifier = 0, dc = null, 
 }
 
 /** Skill check by key; `lore:<name>` addresses a free lore entry. */
-export async function rollSkill(actor, key, { label: customLabel = null, dc = null, extraMeta = {} } = {}) {
-  const prepActor = getPreparedActor(actor);
+export async function rollSkill(actor, key, { label: customLabel = null, dc = null, extraMeta = {}, options = [] } = {}) {
+  const prepActor = getPreparedActor(actor, options);
   const sd = actorData(prepActor);
   let modifier = 0;
   let label = String(key);
@@ -145,9 +178,9 @@ export async function rollSkill(actor, key, { label: customLabel = null, dc = nu
 }
 
 /** Save: fortitude, reflex or will. */
-export async function rollSave(actor, key, { dc = null, label = null, extraMeta = {} } = {}) {
+export async function rollSave(actor, key, { dc = null, label = null, extraMeta = {}, options = [] } = {}) {
   if (!SAVE_KEYS.includes(key)) return null;
-  const prepActor = getPreparedActor(actor);
+  const prepActor = getPreparedActor(actor, options);
   const sd = actorData(prepActor);
   const entry = sd.saves?.[key];
   const saveLabel = label || localize(`pf2e.defenses.${key}`, key);
@@ -161,8 +194,8 @@ export async function rollSave(actor, key, { dc = null, label = null, extraMeta 
   });
 }
 
-export async function rollPerception(actor, { label = null, dc = null } = {}) {
-  const prepActor = getPreparedActor(actor);
+export async function rollPerception(actor, { label = null, dc = null, options = [] } = {}) {
+  const prepActor = getPreparedActor(actor, options);
   const sd = actorData(prepActor);
   return baseRoll({
     label: label || localize('pf2e.defenses.perception', 'Perception'),
@@ -199,12 +232,12 @@ export async function rollAttack(actor, item, attackIndex = 0, { free = false } 
     window.Loom?.showToast?.(localize('pf2e.reload.empty', 'No round loaded: reload first.'), 'warning');
     return null;
   }
-  const prepActor = getPreparedActor(actor);
+  const prepActor = getPreparedActor(actor, await targetOptions(currentTargetIds()));
   const strike = buildStrike(prepActor, item, { attackIndex });
   const range = parseRangeFt(item);
   // Critical specialization of the weapon's group, matched on the weapon's own strike options
   const weapon = itemData(item);
-  const weaponOptions = [...(actorData(prepActor).derived?.rollOptions || []), ...strikeOptions(item, weapon, isWeaponRanged(weapon))];
+  const weaponOptions = [...(actorData(prepActor).derived?.rollOptions || []), ...strikeOptions(item, weapon, isWeaponRanged(weapon), strikeRank(prepActor, item, weapon, isWeaponRanged(weapon)))];
   const critSpec = collectRuleElements(Array.isArray(prepActor.items) ? prepActor.items : [], weaponOptions, actorData(prepActor)).critSpecs[0];
   const critText = critSpec && weapon.group ? localize(`pf2e.critSpec.${String(weapon.group).toLowerCase()}`, '') : '';
 
@@ -244,38 +277,44 @@ export async function rollAttack(actor, item, attackIndex = 0, { free = false } 
 /** Weapon damage: uses the single buildDamage pipeline. */
 export async function rollDamage(actor, item, { critical = false, targetIds = currentTargetIds() } = {}) {
   if (!actor || !item) return null;
-  const prepActor = getPreparedActor(actor);
+  const prepActor = getPreparedActor(actor, await targetOptions(targetIds));
   const dmg = buildDamage(prepActor, item, { critical });
   if (!dmg) {
     window.Loom?.showToast?.(`No damage formula configured for ${item.name || 'this weapon'}.`, 'info');
     return null;
   }
-  if (window.Loom?.dispatchRoll) {
-    window.Loom.dispatchRoll({
-      formula: dmg.formula,
+  // Each damage type is its own roll, so resistances and weaknesses reach it
+  const typeLabel = (type) => localize(`pf2e.damageTypes.${type}`, type);
+  const persistent = dmg.persistent.map((p) => ({ text: `${localize('pf2e.combatTools.persistentTitle', 'Persistent')}: ${p.formula} ${typeLabel(p.type)}` }));
+  [{ formula: dmg.formula, type: dmg.damageType || '' }, ...dmg.extra].forEach((part, i) => {
+    window.Loom?.dispatchRoll?.({
+      formula: part.formula,
       actorId: actor?.id,
       mode: 'public',
       meta: {
-        label: dmg.label,
+        label: i ? `${dmg.label} (${typeLabel(part.type)})` : dmg.label,
         system: 'pf2e',
         rollType: 'damage',
-        damageType: dmg.damageType || '',
+        damageType: part.type,
         critical: !!critical,
         itemId: item.id,
-        breakdown: dmg.breakdown,
+        ...(i ? {} : { breakdown: dmg.breakdown, ...(persistent.length ? { notes: persistent } : {}) }),
         ...autoApplyMeta(targetIds),
       },
     });
-  }
+  });
   return { formula: dmg.formula };
 }
+
+/** The spellcasting a spell belongs to: the entry chosen on the sheet, or the main one. */
+const spellEntry = (sd, item) => (sd.extraSpellcasting || []).find((e) => e?.id && e.id === (item?.system ?? item?.data)?.entryId) || sd.spellcasting;
 
 /** Spell attack from the actor's casting total, with MAP support. */
 export async function rollSpellAttack(actor, { attackIndex = 0, item = null, castRank = null } = {}) {
   const prepActor = getPreparedActor(actor);
   const sd = actorData(prepActor);
   const map = multipleAttackPenalty(attackIndex, false);
-  const total = num(sd.spellcasting?.attack) + map;
+  const total = num(spellEntry(sd, item)?.attack) + map;
   const range = parseRangeFt(item);
   return baseRoll({
     label: item?.name || 'Spell Attack',
@@ -301,14 +340,24 @@ export async function rollSpellDamage(actor, spellItem, { castRank = null, criti
   const sys = spellItem?.system || spellItem?.data || {};
   const heightened = heightenSpell(sys, castRank || spellRank(sys));
 
+  // Bonuses of the caster to spell damage or healing (Sorcerous Potency, Unleash Psyche...)
+  const traits = [sys.traits?.value ?? sys.traits].flat().filter((t) => typeof t === 'string');
+  const entry = spellEntry(sd, spellItem);
+  const own = traits.includes('cantrip') || traits.includes('focus') ? [] : ['item:spell-slot'];
+  const options = [...(sd.derived?.rollOptions || []), 'item:type:spell', `item:slug:${kebab(spellItem?.name)}`, ...own, ...traits.map((t) => `item:trait:${t}`),
+    `item:rank:${heightened.castRank}`, ...(heal ? [] : ['damaging-effect']), `spellcasting:tradition:${entry?.tradition || ''}`, `spellcasting:category:${entry?.type || 'prepared'}`];
+  const actorItems = Array.isArray(prepActor?.items) ? prepActor.items : [];
+  const bonus = resolveModifiers(collectRuleElements(actorItems, options, { ...sd, castRank: heightened.castRank }).modifiers, heal ? ['spell-healing', 'healing'] : ['spell-damage', 'damage'], options).total;
+
   const dmgParts = [];
   for (const d of spellDamageParts(heightened, heal)) {
     let f = String(d.formula).trim();
     if (d.applyMod) {
-      const attr = sd.spellcasting?.attribute || sd.spellcasting?.keyAbility || 'int';
-      const mod = num(sd.spellcasting?.mod || sd.abilities?.[attr]?.value);
+      const attr = entry?.attribute || entry?.keyAbility || 'int';
+      const mod = num(entry?.mod || sd.abilities?.[attr]?.value);
       if (mod !== 0) f = `${f} ${mod >= 0 ? '+' : '-'} ${Math.abs(mod)}`;
     }
+    if (bonus && !dmgParts.length) f = `${f} ${bonus > 0 ? '+' : '-'} ${Math.abs(bonus)}`;
     dmgParts.push({ formula: f, type: heal ? 'healing' : d.type || 'untyped' });
   }
 
@@ -351,12 +400,14 @@ export async function rollSpellDamage(actor, spellItem, { castRank = null, criti
 /**
  * Target roll for saving throw against a spell DC.
  */
-export async function rollSpellSave(actor, { dc, statistic = 'fortitude', basic = false, extra = {} } = {}) {
+export async function rollSpellSave(actor, { dc, statistic = 'fortitude', basic = false, extra = {}, traits = [] } = {}) {
   const statKey = String(statistic).toLowerCase();
   const label = `${localize(`pf2e.defenses.${statKey}`, statKey)} ${localize('pf2e.rolls.save', 'Save')}`;
   return rollSave(actor, statKey, {
     dc: num(dc),
     label,
+    // Bonuses against poison, fear, magic...
+    options: traits.flatMap((t) => [t, `item:trait:${t}`]),
     extraMeta: { isSpellSave: true, basic: !!basic, targetDc: num(dc), ...extra },
   });
 }

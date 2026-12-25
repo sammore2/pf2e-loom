@@ -91,10 +91,11 @@ test('Rule Elements — DamageDice & buildDamage integration', async (t) => {
     };
 
     const normalDmg = buildDamage(actor, weapon);
-    assert.equal(normalDmg.formula, '1d8 + 3 + 1d6');
+    assert.equal(normalDmg.formula, '1d8 + 3');
+    assert.deepEqual(normalDmg.extra, [{ type: 'fire', formula: '1d6' }]);
 
     const critDmg = buildDamage(actor, weapon, { critical: true });
-    assert.equal(critDmg.formula, '2 * (1d8 + 3 + 1d6)');
+    assert.deepEqual(critDmg.extra, [{ type: 'fire', formula: '2 * (1d6)' }]);
   });
 });
 
@@ -191,7 +192,7 @@ test('Rule Elements — FlatModifier extraction', async (t) => {
       },
     ];
     const res = collectRuleElements(items, [], { level: 5 });
-    assert.equal(res.hpBonus, 5);
+    assert.equal(res.values['system.attributes.hp.max'], 5);
     assert.equal(res.damageAlterations.length, 1);
     assert.equal(res.specialResources[0].slug, 'panache');
     assert.equal(res.ephemeralEffects.length, 1);
