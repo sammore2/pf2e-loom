@@ -650,8 +650,8 @@ export async function rollDamageFromCard(btn) {
   const targetIds = targets ? targets.split(',') : undefined;
   const critical = btn.dataset.crit === 'true';
   if (btn.dataset.roll === 'attack') {
-    if (kind === 'spell') await rollSpellAttack(actor, { item, castRank: num(castRank) || null });
-    else await rollAttack(actor, item);
+    if (kind === 'spell') await rollSpellAttack(actor, { item, castRank: num(castRank) || null, attackIndex: num(btn.dataset.attack) });
+    else await rollAttack(actor, item, num(btn.dataset.attack));
     return;
   }
   if (btn.dataset.roll === 'heal') {
@@ -671,7 +671,7 @@ export function renderSpellSaveBar({ actorId, itemId, castRank, dc, stat, basic,
   const statLabel = localize(`pf2e.defenses.${stat}`, stat);
   return `
     <div class="pf2e-damage-application-bar pf2e-attack-damage-bar" data-actor-id="${a(actorId)}" data-item-id="${a(itemId)}" data-kind="${a(kind)}" data-cast-rank="${num(castRank)}" data-targets="${a(targets)}" data-cast-key="${a(castKey)}" data-dc="${num(dc)}" data-stat="${a(stat)}" data-basic="${!!basic}" data-traits="${a(traits.join(','))}">
-      ${hasAttack ? `<button type="button" class="pf2e-dmg-apply-btn pf2e-roll-dmg-btn" data-roll="attack">🎯 ${a(localize('pf2e.rollCategories.attack', 'Attack'))}</button>` : ''}
+      ${hasAttack ? [0, 1, 2].map((n) => `<button type="button" class="pf2e-dmg-apply-btn pf2e-roll-dmg-btn" data-roll="attack" data-attack="${n}">🎯 ${a(n ? `MAP ${n + 1}` : localize('pf2e.rollCategories.attack', 'Attack'))}</button>`).join('') : ''}
       ${stat ? `<button type="button" class="pf2e-dmg-apply-btn pf2e-roll-save-btn">🛡 ${a(localize('pf2e.chat.rollSave', 'Roll {stat} Save (DC {dc})', { stat: statLabel, dc: num(dc) }))}</button>` : ''}
       ${hasDamage ? `<button type="button" class="pf2e-dmg-apply-btn pf2e-roll-dmg-btn" data-crit="false">💥 ${a(localize('pf2e.chat.rollDamage', 'Roll Damage'))}</button>` : ''}
       ${hasHealing ? `<button type="button" class="pf2e-dmg-apply-btn pf2e-heal-btn pf2e-roll-dmg-btn" data-roll="heal">💚 ${a(localize('pf2e.chat.rollHealing', 'Healing'))}</button>` : ''}

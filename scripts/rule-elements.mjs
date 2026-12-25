@@ -393,6 +393,7 @@ export function collectRuleElements(rawItems = [], initialRollOptions = [], acto
             label,
             type,
             value: numVal,
+            damageType: String(rule.damageType || '').includes('{') ? '' : rule.damageType,
             selectors: selectorArr,
             // No predicate: it passed above, and whoever resolves the modifiers does not have every option (self:effect:rage)
           })
@@ -510,8 +511,8 @@ export function collectRuleElements(rawItems = [], initialRollOptions = [], acto
       case 'Note': {
         const selectors = [rule.selector].flat().filter((s) => typeof s === 'string' && s.trim() !== '').map((s) => s.trim().toLowerCase());
         const source = String(rule.text || '').replaceAll('{item|name}', item.name || '');
-        // Foundry translation keys and placeholders have no text here
-        const rawText = source.startsWith('PF2E.') || /\{(item|actor)\|/.test(source) ? '' : cleanDescriptionText(source);
+        // Translation keys and placeholders have no text here: the note then names the ability that has something to say
+        const rawText = source.startsWith('PF2E.') || /\{(item|actor)\|/.test(source) ? item.name || '' : cleanDescriptionText(source);
         if (!selectors.length || !rawText) break;
         const outcome = Array.isArray(rule.outcome) ? rule.outcome.map((o) => String(o).trim().replace(/^critical/, 'crit')) : null;
         notes.push({ selectors, text: rawText, outcome, source: item.name || 'Note' });

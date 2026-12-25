@@ -358,6 +358,23 @@ export async function addCompendiumItem(actorId, uuid, depth = 0) {
   return added;
 }
 
+/** Puts an effect on an unlinked token, which has no items of its own: it is kept in the token's data. */
+async function addTokenEffect({ holder, path }, uuid) {
+  const entry = await fetchCompendiumItem(uuid);
+  if (!entry) return toast('pf2e.actions.effectMissing', 'Could not load this from the compendium.', {}, 'warning');
+  const { cancelled, data } = await resolveItemChoices(holder, entry);
+  if (cancelled) return undefined;
+  const kept = (holder.systemData?.tokenEffects || []).filter((e) => e.name !== entry.name);
+  const effect = { id: newCastKey(), name: entry.name, type: entry.type, imgUrl: entry.imgUrl || '', data };
+  try {
+    await window.Loom.api.put(path, { systemData: { tokenEffects: [...kept, effect] } });
+    return toast('pf2e.actions.addedToSheet', '{name} added to {actor}.', { name: entry.name, actor: holder.name }, 'success');
+  } catch (err) {
+    console.warn('[pf2e] Could not add the effect to the token:', err);
+    return toast('pf2e.actions.addFailed', 'No permission to change {actor}.', { actor: holder.name }, 'warning');
+  }
+}
+
 const itemTraits = (item) => [(item?.system ?? item?.data)?.traits].flat().flatMap((t) => t?.value ?? t ?? []);
 
 const newCastKey = () => `${Date.now()}-${Math.random().toString(36).slice(2)}`;
@@ -557,9 +574,8 @@ export async function runItemButton(btn) {
     if (!targets.length) return addCompendiumItem(actorId, uuid);
     for (const tid of targets) {
       const loaded = await loadHolder(tid);
-      // shortcut: an unlinked token has no item list of its own in the API; apply there once the engine offers one
       if (loaded?.path.startsWith('/actors/')) await addCompendiumItem(loaded.holder.id, uuid);
-      else toast('pf2e.actions.unlinkedTarget', '{name} is not linked to a sheet, so it cannot hold effects.', { name: loaded?.holder?.name || '?' }, 'warning');
+      else if (loaded) await addTokenEffect(loaded, uuid);
     }
     return undefined;
   }

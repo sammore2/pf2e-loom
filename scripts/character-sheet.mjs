@@ -322,6 +322,11 @@ export class Pf2eCharacterSheet extends LoomHandlebarsMixin(LoomActorSheet) {
         void this._onSelectAction(select.dataset.action, select.value, select);
         return;
       }
+      const entryField = e.target?.closest?.('[data-entry-field]');
+      if (entryField) {
+        void this._setSpellEntryField(entryField);
+        return;
+      }
       const suboption = e.target?.closest?.('select[data-suboption]');
       if (suboption) {
         void this._updateSystemData((sd) => {
@@ -825,8 +830,10 @@ export class Pf2eCharacterSheet extends LoomHandlebarsMixin(LoomActorSheet) {
           const heightened = heightenSpell(ssys, castRank);
           const dmgList = spellDamageParts(heightened).map((d) => (d.type ? `${d.formula} ${localize(`pf2e.damageTypes.${d.type}`, d.type)}` : d.formula));
           // Espontâneo escolhe em que grau gastar o espaço
-          const castRanks = sd.spellcasting?.type !== 'spontaneous' || r === 0 || isFocus ? []
-            : Object.keys(sd.spellSlots || {}).map(Number).filter((n) => n >= r && num(sd.spellSlots[n]?.max) > 0);
+          const extra = (Array.isArray(sd.extraSpellcasting) ? sd.extraSpellcasting : []).find((e) => e?.id && e.id === ssys.entryId);
+          const pool = (extra ? extra.slots : sd.spellSlots) || {};
+          const castRanks = (extra || sd.spellcasting)?.type !== 'spontaneous' || r === 0 || isFocus ? []
+            : Object.keys(pool).map(Number).filter((n) => n >= r && num(pool[n]?.max) > 0);
           const damageFormula = dmgList.join(' + ');
           return {
             id: i.id,
@@ -1208,8 +1215,16 @@ export class Pf2eCharacterSheet extends LoomHandlebarsMixin(LoomActorSheet) {
         ...e,
         attackFmt: fmtMod(num(e.attack)),
         dc: num(e.dc) || 10,
+        fields: [
+          ['tradition', ['arcane', 'divine', 'occult', 'primal'], 'pf2e.spellcasting', 'arcane'],
+          ['type', ['spontaneous', 'prepared', 'innate', 'focus'], 'pf2e.spellcasting', 'spontaneous'],
+          ['attribute', ['int', 'wis', 'cha', 'con'], 'pf2e.attributes', 'int'],
+          ['rank', ['T', 'E', 'M', 'L'], 'pf2e.ranks', 'T'],
+        ].map(([field, options, prefix, fallback]) => ({
+          field, options: options.map((value) => ({ value, label: localize(`${prefix}.${value}`, value), selected: (e[field] || fallback) === value })),
+        })),
         slotsList: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
-          .filter((r) => r <= 3 || num(e.slots?.[r]?.max) > 0)
+          .filter((r) => r <= Math.ceil(level / 2) || num(e.slots?.[r]?.max) > 0)
           .map((r) => ({ rank: r, value: num(e.slots?.[r]?.value), max: num(e.slots?.[r]?.max) })),
       })),
       featGroups,
@@ -1253,6 +1268,20 @@ export class Pf2eCharacterSheet extends LoomHandlebarsMixin(LoomActorSheet) {
     };
   }
 
+  /** One field of a secondary spellcasting entry: `label`, `tradition`..., or `max` with the rank of its slots. */
+  async _setSpellEntryField({ dataset, value }) {
+    await this._updateSystemData((sd) => {
+      const entry = (Array.isArray(sd.extraSpellcasting) ? sd.extraSpellcasting : []).find((e) => e?.id === dataset.entryId);
+      if (!entry) return false;
+      if (dataset.entryField === 'max') {
+        const old = entry.slots?.[dataset.rank] || { value: 0, max: 0 };
+        const max = Math.max(0, Math.floor(num(value)));
+        entry.slots = { ...entry.slots, [dataset.rank]: { max, value: Math.max(0, Math.min(max, num(old.value) + max - num(old.max))) } };
+      } else if (['label', 'tradition', 'type', 'attribute', 'rank'].includes(dataset.entryField)) entry[dataset.entryField] = value;
+      return sd;
+    });
+  }
+
   async _onSelectAction(action, value, target) {
     if (!this.document) return;
     if (action === 'cond-add') {
@@ -1290,6 +1319,13 @@ export class Pf2eCharacterSheet extends LoomHandlebarsMixin(LoomActorSheet) {
         };
         return sd;
       });
+      return;
+    }
+    if (action === 'set-spell-entry') {
+      const spellId = target?.dataset?.id;
+      if (!spellId) return;
+      await api.put(`/items/${encodeURIComponent(spellId)}`, { data: { entryId: value || '' } });
+      await this._reloadDocument();
       return;
     }
     if (action === 'set-spellcasting-type') {
@@ -2338,15 +2374,6 @@ export class Pf2eCharacterSheet extends LoomHandlebarsMixin(LoomActorSheet) {
           }
           return sd;
         });
-      }
-      return;
-    }
-    if (action === 'set-spell-entry') {
-      const spellId = target?.dataset?.id || id;
-      const entryId = target?.value || '';
-      if (spellId) {
-        await api.put(`/items/${encodeURIComponent(spellId)}`, { data: { entryId } });
-        await this._reloadDocument();
       }
       return;
     }

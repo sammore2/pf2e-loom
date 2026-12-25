@@ -451,7 +451,14 @@ export function buildDamage(actor, item, { critical = false, thrown = false, isR
     formula = `${formula} + ${extraNormalDice.join(' + ')}`;
   }
   // damageBonus: a flat bonus of the weapon, e.g. the status bonus of an Elemental Blast with 2 actions
-  const flat = resolved.total + num(idata.damageBonus) + num(readValue(idata.bonusDamage));
+  // A bonus of another type ("1 fire") is rolled with the damage of that type
+  let typedBonus = 0;
+  for (const m of resolved.applied) {
+    if (!m.damageType || !baseType || m.damageType === baseType || m.value <= 0) continue;
+    typedDice.push({ formula: String(m.value), type: m.damageType });
+    typedBonus += m.value;
+  }
+  const flat = resolved.total - typedBonus + num(idata.damageBonus) + num(readValue(idata.bonusDamage));
   if (flat !== 0) {
     formula = `${formula} ${flat >= 0 ? '+' : '-'} ${Math.abs(flat)}`;
   }

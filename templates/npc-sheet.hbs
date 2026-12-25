@@ -124,6 +124,18 @@
     </div>
   </section>
 
+  {{#if effects}}
+  <section class="tat-block">
+    <h3 class="tat-label">{{localize "pf2e.sheets.tabs.effects"}}</h3>
+    {{#each effects}}
+    <div class="tat-actionrow" data-id="{{id}}">
+      <span>{{name}}</span>
+      <button type="button" class="tat-icon" data-action="{{action}}" data-id="{{id}}" title="×"><i class="fa-solid fa-trash"></i></button>
+    </div>
+    {{/each}}
+  </section>
+  {{/if}}
+
   {{#if skills}}
   <section class="tat-block">
     <h3 class="tat-label">{{localize "pf2e.sheets.tabs.skills"}}</h3>

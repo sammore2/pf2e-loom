@@ -1080,14 +1080,22 @@
       {{#each extraSpellcasting}}
       <section class="tat-block pf2e-extra-spellcasting-block" data-entry-id="{{id}}">
         <div class="tat-label tat-label-row">
-          <span>{{label}} ({{tradition}} · {{type}} · ATK {{attackFmt}} / CD {{dc}})</span>
+          <input class="tat-in" type="text" data-entry-field="label" data-entry-id="{{id}}" value="{{label}}" />
+          <span>ATK {{attackFmt}} / {{localize "pf2e.rolls.dc"}} {{dc}}</span>
           <button type="button" class="tat-icon" data-action="remove-spell-entry" data-entry-id="{{id}}" title="{{localize "pf2e.sheets.delete"}}"><i class="fa-solid fa-trash"></i></button>
+        </div>
+        <div class="pf2e-spell-selectors">
+          {{#each fields}}
+          <select class="tat-select tat-select-sm" data-entry-field="{{field}}" data-entry-id="{{../id}}">
+            {{#each options}}<option value="{{value}}"{{#if selected}} selected{{/if}}>{{label}}</option>{{/each}}
+          </select>
+          {{/each}}
         </div>
         <div class="tat-inline-slots" style="display:flex;flex-wrap:wrap;gap:6px;margin-top:4px;">
           {{#each slotsList}}
           <span class="tat-slots">R{{rank}}:
             <button type="button" class="tat-icon-btn tat-slot-btn" data-action="extra-slot-expend" data-entry-id="{{../id}}" data-rank="{{rank}}">−</button>
-            {{value}}/{{max}}
+            {{value}}/<input class="tat-in tat-in-sm" type="number" min="0" max="9" data-entry-field="max" data-entry-id="{{../id}}" data-rank="{{rank}}" value="{{max}}" />
             <button type="button" class="tat-icon-btn tat-slot-btn" data-action="extra-slot-recover" data-entry-id="{{../id}}" data-rank="{{rank}}">+</button>
           </span>
           {{/each}}

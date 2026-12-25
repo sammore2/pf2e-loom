@@ -50,6 +50,7 @@ export function createModifier(data) {
     type,
     value,
     selectors,
+    ...(data.damageType ? { damageType: String(data.damageType) } : {}),
     enabled: data.enabled !== false,
     predicate: data.predicate,
   };

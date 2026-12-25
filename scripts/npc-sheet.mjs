@@ -384,6 +384,10 @@ export class Pf2eNpcSheet extends LoomHandlebarsMixin(LoomActorSheet) {
         labelKey: `pf2e.conditions.${c.id}`,
       })),
       weapons,
+      effects: [
+        ...itemsArray(this.document?.items).filter((i) => i.type === 'effect').map((i) => ({ id: i.id, name: i.name, action: 'item-delete' })),
+        ...(sd.tokenEffects || []).map((e) => ({ id: e.id, name: e.name, action: 'token-effect-remove' })),
+      ],
       actionItems,
       skills,
       biography: sd.details?.biography || '',
@@ -453,6 +457,12 @@ export class Pf2eNpcSheet extends LoomHandlebarsMixin(LoomActorSheet) {
     }
     if (action === 'item-open') {
       if (id) windowManager.open(`item-sheet-${id}`, Pf2eItemSheet, { itemId: id });
+      return;
+    }
+    if (action === 'token-effect-remove') {
+      const tokenEffects = (this.document?.systemData?.tokenEffects || []).filter((e) => e.id !== id);
+      await api.put(`${this.apiRoute}/${this.document.id}`, { systemData: { tokenEffects } });
+      await this._reloadDocument();
       return;
     }
     if (action === 'item-delete') {

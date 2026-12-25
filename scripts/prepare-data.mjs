@@ -506,6 +506,8 @@ export function prepareActorRow(row) {
   cloneRow.avatarUrl = resolveActorPortrait(cloneRow, row);
   if (cloneRow.type !== 'character' && cloneRow.type !== 'npc') return cloneRow;
   if (!sd.abilities) return cloneRow;
+  // Effects put on an unlinked token are kept in its own data
+  if (Array.isArray(sd.tokenEffects) && sd.tokenEffects.length) cloneRow.items = [...itemsArray(cloneRow.items), ...sd.tokenEffects];
   cloneRow.systemData = prepareActor(sd, cloneRow.items || [], { inPlace: true, type: cloneRow.type });
   return cloneRow;
 }

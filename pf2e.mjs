@@ -31,7 +31,7 @@ import { initI18n, localize } from './scripts/i18n.mjs';
 import { registerTileSupport, tileTests } from './scripts/tile-support.mjs';
 import { registerItemTooltips } from './scripts/item-tooltips.mjs';
 import { turnStartHealing, turnStartExpiredItems } from './scripts/turn-start.mjs';
-import { itemsArray, num, withRemovedConditions } from './scripts/utils.mjs';
+import { itemsArray, loadHolder, num, withRemovedConditions } from './scripts/utils.mjs';
 
 function prepareData(row) {
   return prepareActorRow(row);
@@ -98,7 +98,19 @@ window.Loom.LoomHooks.on('combatTurn', (combat) => {
   void applyTurnStart(combat);
 });
 
-// Start of a combatant's turn: fast healing, then Quick Alchemy items expire. GM only, so it runs once. Linked actors only: an unlinked cast has no item list.
+// Loom announces every turn but the first, which begins once everyone has rolled initiative.
+const firstTurns = new Set();
+function onCombatUpdate(combat) {
+  if (!combat?.combatants?.length || Number(combat.round) !== 1 || Number(combat.currentTurn) !== 0 || firstTurns.has(combat.id)) return;
+  if (combat.isActive === false || combat.combatants.some((c) => c.initiative === null || c.initiative === undefined)) return;
+  firstTurns.add(combat.id);
+  void announceTurnActions(combat);
+  void applyTurnStart(combat);
+}
+window.Loom.LoomHooks.on('combatStart', onCombatUpdate);
+window.Loom.LoomHooks.on('combatUpdate', onCombatUpdate);
+
+// Start of a combatant's turn: fast healing, then Quick Alchemy items expire. GM only, so it runs once.
 async function applyTurnStart(combat) {
   if (!window.Loom?.user?.isGM || !Array.isArray(combat?.combatants) || !combat.combatants.length) return;
   const current = Number(combat.currentTurn);
@@ -107,15 +119,17 @@ async function applyTurnStart(combat) {
   if (!castId) return;
   try {
     const cast = await window.Loom.api.get(`/cast/${encodeURIComponent(castId)}`);
-    if (!cast?.id || !cast.isLinked || !cast.actorId) return;
-    const actor = await window.Loom.api.get(`/actors/${encodeURIComponent(cast.actorId)}?populate=true`);
-    const items = itemsArray(actor?.items);
+    if (!cast?.id) return;
+    const loaded = await loadHolder(castId);
+    const actor = loaded?.holder;
+    if (!actor) return;
+    const items = itemsArray(actor.items);
     const sd = prepareActorRow({ ...actor, items }).systemData;
     // Raising a shield lasts until the start of the next turn
-    if (sd.rollOptions?.['self:shield:raised']) await window.Loom.api.put(`/actors/${encodeURIComponent(actor.id)}`, { systemData: { rollOptions: { 'self:shield:raised': false } } });
+    if (sd.rollOptions?.['self:shield:raised']) await window.Loom.api.put(loaded.path, { systemData: { rollOptions: { 'self:shield:raised': false } } });
     const healed = turnStartHealing(sd, items);
     if (healed > 0) {
-      await window.Loom.api.put(`/actors/${encodeURIComponent(actor.id)}`, { systemData: { hp: { value: num(sd.hp.value) + healed } } });
+      await window.Loom.api.put(loaded.path, { systemData: { hp: { value: num(sd.hp.value) + healed } } });
       await sendChatCard(actor, { name: actor.name || localize('pf2e.combat.turnTitle'), glyph: '✚', type: localize('pf2e.combat.turnTitle'), desc: `+${healed} HP` });
     }
     for (const item of turnStartExpiredItems(items)) {

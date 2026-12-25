@@ -423,5 +423,10 @@ export async function loadHolder(tid) {
   const path = linked ? `/actors/${encodeURIComponent(cast.actorId)}` : (cast ? `/cast/${enc}` : `/actors/${enc}`);
   // With its items: armor, feats and effects decide its AC, resistances and saves
   const holder = linked || !cast ? await api.get(`${path}?populate=true`) : cast;
+  // An unlinked token has no items in the API: it fights with its actor's
+  if (cast && !linked && cast.actorId && !cast.items) {
+    const actor = await api.get(`/actors/${encodeURIComponent(cast.actorId)}?populate=true`).catch(() => null);
+    holder.items = itemsArray(actor?.items);
+  }
   return holder ? { holder, path } : null;
 }
