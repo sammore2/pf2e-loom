@@ -79,23 +79,68 @@
     "treasure"
   ],
   "loot": {
-    "itemTypes": ["weapon", "armor", "shield", "equipment", "consumable", "ammo", "backpack", "kit", "treasure"],
-    "coins": [
-      { "id": "pp", "label": "pf2e.coins.pp", "value": 1000 },
-      { "id": "gp", "label": "pf2e.coins.gp", "value": 100 },
-      { "id": "sp", "label": "pf2e.coins.sp", "value": 10 },
-      { "id": "cp", "label": "pf2e.coins.cp", "value": 1 }
+    "itemTypes": [
+      "weapon",
+      "armor",
+      "shield",
+      "equipment",
+      "consumable",
+      "ammo",
+      "backpack",
+      "kit",
+      "treasure"
     ],
-    "coinPath": { "group": "stash.{coin}", "*": "currency.{coin}" },
-    "deathTypes": ["npc"],
-    "partyTypes": ["character"],
-    "group": { "type": "group", "members": "members" },
+    "coins": [
+      {
+        "id": "pp",
+        "label": "pf2e.coins.pp",
+        "value": 1000
+      },
+      {
+        "id": "gp",
+        "label": "pf2e.coins.gp",
+        "value": 100
+      },
+      {
+        "id": "sp",
+        "label": "pf2e.coins.sp",
+        "value": 10
+      },
+      {
+        "id": "cp",
+        "label": "pf2e.coins.cp",
+        "value": 1
+      }
+    ],
+    "coinPath": {
+      "group": "stash.{coin}",
+      "*": "currency.{coin}"
+    },
+    "deathTypes": [
+      "npc"
+    ],
+    "partyTypes": [
+      "character"
+    ],
+    "group": {
+      "type": "group",
+      "members": "members"
+    },
     "hpPath": "hp.value",
     "quantityPath": "quantity",
-    "resetOnTake": { "equipped": false, "worn": false },
+    "resetOnTake": {
+      "equipped": false,
+      "worn": false
+    },
     "checks": [
-      { "id": "pick", "label": "pf2e.tile.pick" },
-      { "id": "force", "label": "pf2e.tile.force" }
+      {
+        "id": "pick",
+        "label": "pf2e.tile.pick"
+      },
+      {
+        "id": "force",
+        "label": "pf2e.tile.force"
+      }
     ]
   },
   "languages": [
