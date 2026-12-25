@@ -74,6 +74,20 @@ The game mechanics in this product are adapted from works published by Paizo Inc
 - Pathfinder Society Scenario #7-10: Shattered Blades
 - Pathfinder Spore War Player's Guide
 - Pathfinder Triumph of The Tusk Player's Guide
+- Pathfinder #160: Assault on Hunting Lodge Seven
+- Pathfinder Bestiary
+- Pathfinder Bestiary 2
+- Pathfinder Bestiary 3
+- Pathfinder Core Rulebook
+- Pathfinder Gamemastery Guide
+- Pathfinder Lost Omens Cheliax, Infernal Inheritance
+- Pathfinder Lost Omens Gods & Magic
+- Pathfinder Lost Omens Hellfire Dispatches
+- Pathfinder Lost Omens High Seas
+- Pathfinder Lost Omens Pathfinder Society Guide
+- Pathfinder Lost Omens The Grand Bazaar
+- Pathfinder Lost Omens Tian Xia Character Guide
+- Pathfinder Lost Omens Tian Xia World Guide
 - Pathfinder War of Immortals
 - Pathfinder Wardens of Wildwood Player's Guide
 

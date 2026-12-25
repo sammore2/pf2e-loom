@@ -4,7 +4,7 @@
   "type": "ruleset",
   "name": "pf2e",
   "title": "PF2E Remaster",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "author": "sammore2",
   "license": "MIT AND ORC AND Paizo-Community-Use",
   "description": "PF2E Remaster — d20 tactical ruleset for LoomVTT. Official Pathfinder Second Edition Remaster rules under ORC License and Paizo Community Use Policy.",

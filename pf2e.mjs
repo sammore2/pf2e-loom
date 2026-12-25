@@ -49,7 +49,7 @@ registerAuras();
 SystemRegistry.register(defineSystem({
   id: SYSTEM_ID,
   title: 'PF2E',
-  version: '0.1.0',
+  version: '0.2.0',
   actorTypes: ['character', 'npc', 'group', 'hazard', 'familiar', 'vehicle'],
   itemTypes: ['ancestry', 'heritage', 'background', 'class', 'feat', 'action', 'weapon', 'melee', 'armor', 'shield', 'equipment', 'consumable', 'spell', 'formula', 'effect', 'ammo', 'backpack', 'kit', 'treasure'],
   tileTests,

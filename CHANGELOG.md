@@ -12,6 +12,29 @@ Each release tag `vX.Y.Z` automatically publishes the section headed `## [X.Y.Z]
 
 ---
 
+## [0.2.0] - 2026-12-25
+
+Restart the Loom server after updating: this version adds item types and loot settings. Creatures imported with 0.1.0 have to be imported again to get their attacks, and abilities dragged onto a sheet before this version have to be dragged again to get their buttons.
+
+### Added
+- **Creatures**: 1,328 creatures, hazards and vehicles of the compendium come with their attacks, abilities, spells and gear. The creature sheet casts spells with the printed DC, counts their uses and shows the creature's on/off options.
+- **Spells and actions**: casting spends slots, Focus Points and actions; attack, save, damage and healing are rolled from the chat card. Limited uses, stances, triggers and a second spellcasting entry.
+- **Classes**: eidolon, animal, construct and familiar sheets linked to their owner; Spellstrike, Quick Alchemy, Elemental Blast and battle forms. Companions from other books can be typed in.
+- **Rules automation**: options and toggles from feats and items, choices asked when an item is added, marks, degree of success changes, critical specialization, fast healing, automatic auras and rules that depend on the target.
+- **Weapons and armor**: property runes, two-hand, versatile, thrown, forceful, backstabber, sweep, backswing and volley, range increments measured on the map, reload.
+- **Loom 4.0**: loot, coins, tile checks and 3D motions.
+- Icons for spells, items and actions, with tooltips.
+
+### Fixed
+- Level up opens again and offers only the feats and spells that fit.
+- The character builder gives both the ancestry and the class feat, size, senses, languages and starting money.
+- Creature skills use the printed total.
+- Armor check penalties, resistances, weaknesses, immunities and maximum Hit Points use the prepared numbers.
+- Buttons on hazard, vehicle and familiar sheets no longer run twice, and the GM tools window opens with its content.
+- The first turn of a combat, and effects and conditions on unlinked tokens.
+
+---
+
 ## [0.1.0] - 2026-10-21
 
 ### Added
