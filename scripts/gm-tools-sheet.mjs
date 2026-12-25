@@ -6,7 +6,7 @@ import { calculateEncounterThreat, getPartyTreasure } from './encounter.mjs';
 import { sendChatCard } from './chat-card.mjs';
 
 export class Pf2eGmToolsDialog extends LoomHandlebarsMixin(BaseWindow) {
-  template = 'templates/gm-tools.hbs';
+  static PARTS = { main: { template: '/marketplace/rulesets/pf2e/templates/gm-tools.hbs' } };
 
   static open() {
     windowManager.open('pf2e-gm-tools', Pf2eGmToolsDialog);
@@ -32,6 +32,13 @@ export class Pf2eGmToolsDialog extends LoomHandlebarsMixin(BaseWindow) {
 
   get title() {
     return localize('pf2e.gmTools.title', 'GM Tools & Encounter Calculator');
+  }
+
+  _postRender() {
+    if (typeof super._postRender === 'function') super._postRender();
+    for (const input of this.element?.querySelectorAll('input[data-action]') ?? []) {
+      input.onchange = () => this.onAction(input.dataset.action, null, input);
+    }
   }
 
   async _prepareContext() {
@@ -102,7 +109,7 @@ export class Pf2eGmToolsDialog extends LoomHandlebarsMixin(BaseWindow) {
       const countIn = this.element?.querySelector('input[name="new-creature-count"]');
 
       const name = (nameIn?.value || '').trim() || 'Creature';
-      const level = Number(lvlIn?.value) || this._partyLevel;
+      const level = lvlIn?.value?.trim() ? Number(lvlIn.value) || 0 : this._partyLevel;
       const count = Math.max(1, Number(countIn?.value) || 1);
 
       this._creatures.push({ name, level, count });

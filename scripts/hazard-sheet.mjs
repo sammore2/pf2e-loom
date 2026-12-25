@@ -2,8 +2,9 @@
 // Ficha de Ameaça / Perigo / Armadilha (Hazard).
 // Complexidade (Simples/Complexo), Furtividade (CD), Desativação, Defesas, Reação e Rotina.
 import { LoomHandlebarsMixin, LoomActorSheet, api } from '/_loom/sdk/index.js';
-import { fmtMod, setPathValue, resolveActorPortrait } from './utils.mjs';
+import { fmtMod, readDescription, setPathValue, resolveActorPortrait } from './utils.mjs';
 import { rollCheck, rollSave } from './roll-engine.mjs';
+import { useItemAction } from './item-actions.mjs';
 import { localize } from './i18n.mjs';
 
 function num(v) {
@@ -44,7 +45,7 @@ export class Pf2eHazardSheet extends LoomHandlebarsMixin(LoomActorSheet) {
     const doc = this.document || {};
     const sd = doc.systemData || doc.data || {};
 
-    const level = num(sd.level ?? sd.details?.level?.value) || 1;
+    const level = num(sd.level ?? sd.details?.level?.value ?? 1);
     const hpObj = sd.hp || sd.attributes?.hp || {};
     const hpVal = num(hpObj.value ?? hpObj.max ?? 10);
     const hpMax = num(hpObj.max) || 10;
@@ -61,7 +62,7 @@ export class Pf2eHazardSheet extends LoomHandlebarsMixin(LoomActorSheet) {
         dc: num(sd.stealth?.dc ?? (sd.attributes?.stealth?.value !== undefined ? 10 + num(sd.attributes.stealth.value) : 15)) || 15,
         extra: num(sd.stealth?.extra ?? sd.attributes?.stealth?.value),
       },
-      disable: sd.disable || sd.details?.disable || '',
+      disable: readDescription(sd.disable || sd.details?.disable || ''),
       ac: num(sd.ac ?? sd.attributes?.ac?.value) || 10,
       hardness: num(sd.hardness ?? sd.attributes?.hardness),
       hp: { value: hpVal, max: hpMax, brokenThreshold: bt, pct: hpPct, low: hpPct < 25 },
@@ -70,9 +71,9 @@ export class Pf2eHazardSheet extends LoomHandlebarsMixin(LoomActorSheet) {
         reflex: fmtMod(num(sd.saves?.reflex?.total || sd.saves?.reflex?.value)),
         will: fmtMod(num(sd.saves?.will?.total || sd.saves?.will?.value)),
       },
-      routine: sd.routine || sd.details?.routine || '',
-      reset: sd.reset || sd.details?.reset || '',
-      description: sd.description || sd.details?.description || '',
+      routine: readDescription(sd.routine || sd.details?.routine || ''),
+      reset: readDescription(sd.reset || sd.details?.reset || ''),
+      description: readDescription(sd.description || sd.details?.description || ''),
     };
   }
 
@@ -82,13 +83,6 @@ export class Pf2eHazardSheet extends LoomHandlebarsMixin(LoomActorSheet) {
 
     this.element.addEventListener('input', (e) => this._onFieldChange(e));
     this.element.addEventListener('change', (e) => this._onFieldChange(e));
-    this.element.addEventListener('click', (e) => {
-      const btn = e.target.closest('[data-action]');
-      if (!btn) return;
-      const act = btn.dataset.action;
-      const key = btn.dataset.key;
-      this.onAction(act, key, btn);
-    });
   }
 
   _onFieldChange(event) {
@@ -173,9 +167,16 @@ export class Pf2eHazardSheet extends LoomHandlebarsMixin(LoomActorSheet) {
 
     if (action === 'roll-save') {
       const saveKey = target?.dataset?.key || 'fortitude';
+      void rollSave(this.document, saveKey);
+      return;
+    }
+
+    // Posts the text with buttons for its checks and damage
+    if (action === 'post-text') {
       const sd = this.document?.systemData || {};
-      const mod = num(sd.saves?.[saveKey]?.total || sd.saves?.[saveKey]?.value);
-      void rollSave(this.document, saveKey, { modifier: mod });
+      const field = target?.dataset?.key;
+      const description = sd[field] || sd.details?.[field] || '';
+      if (description) await useItemAction(this.document, { id: '', name: `${this.document.name} — ${target.title}`, type: 'action', data: { description, actionType: 'passive' } });
       return;
     }
   }

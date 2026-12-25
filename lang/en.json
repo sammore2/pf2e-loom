@@ -646,6 +646,7 @@
       "syncSuccess": "Statistics synchronized with Master {name}!"
     },
     "vehicle": {
+      "selectDriver": "Select the token of whoever is driving.",
       "title": "PF2e Vehicle",
       "crew": "Crew",
       "passengers": "Passengers",
@@ -933,6 +934,7 @@
       "basic": "Basic"
     },
     "featCategories": {
+      "class": "Class Feat",
       "ancestry": "Ancestry Feat",
       "general": "General Feat",
       "skill": "Skill Feat"

@@ -542,7 +542,9 @@ export async function applyToTarget(tid, { amount, damageType = 'untyped', isHea
     shieldBlockOpts = blockRes;
   }
 
-  const effectiveDmg = shieldBlockOpts ? shieldBlockOpts.damageToCharacter : amount;
+  // Objects take off their Hardness first
+  const objectHardness = ['hazard', 'vehicle'].includes(getActorType(holder)) ? num(prepared.hardness) : 0;
+  const effectiveDmg = shieldBlockOpts ? shieldBlockOpts.damageToCharacter : Math.max(0, amount - objectHardness);
   const mitigation = mitigationFromActor(prepared);
   // Creatures die at 0 HP; characters, eidolons and companions start dying
   const isNpc = !poolSd.summonerId && !poolSd.masterId && getActorType(pool.holder) !== 'character';

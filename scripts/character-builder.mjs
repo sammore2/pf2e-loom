@@ -131,7 +131,7 @@ export function getLevelOneChoices({
  *   heritageItem?: Record<string, any>,
  *   backgroundItem?: Record<string, any>,
  *   classItem?: Record<string, any>,
- *   feat1Item?: Record<string, any>,
+ *   featItems?: Array<Record<string, any>>, // the ancestry feat and, for most martial classes, the class feat
  *   attributeBoosts?: Record<string, number>, // e.g. { str: 2, dex: 1, con: 1, int: 0, wis: 0, cha: 0 }
  *   trainedSkills?: string[],
  *   loreName?: string,
@@ -201,6 +201,16 @@ export function buildInitialCharacter(actorSd, choices = {}) {
   sd.level = 1;
   sd.xp = { value: 0 };
 
+  // What the ancestry gives besides Hit Points; its Speed is read from the item
+  sd.traits = sd.traits || {};
+  if (adata.size) sd.traits.size = adata.size;
+  if (adata.vision && adata.vision !== 'normal') sd.traits.senses = [...new Set([...[sd.traits.senses ?? []].flat(), adata.vision])];
+  sd.details = sd.details || {};
+  const languages = adata.languages?.value ?? [];
+  if (languages.length && !sd.details.languages?.length) sd.details.languages = [...languages];
+  // A new character starts with 15 gp
+  if (!Object.values(sd.currency ?? {}).some((n) => num(n) > 0)) sd.currency = { pp: 0, gp: 15, sp: 0, cp: 0 };
+
   // 5. Items to create
   const itemsToCreate = [];
   if (choices.ancestryItem) {
@@ -236,13 +246,9 @@ export function buildInitialCharacter(actorSd, choices = {}) {
       data: choices.classItem.system || choices.classItem.data || {},
     });
   }
-  if (choices.feat1Item && !itemsToCreate.some((item) => item.type === 'feat' && item.name === choices.feat1Item.name)) {
-    itemsToCreate.push({
-      name: choices.feat1Item.name,
-      type: 'feat',
-      imgUrl: choices.feat1Item.imgUrl || choices.feat1Item.img || '',
-      data: choices.feat1Item.system || choices.feat1Item.data || {},
-    });
+  for (const feat of choices.featItems ?? []) {
+    if (!feat || itemsToCreate.some((item) => item.type === 'feat' && item.name === feat.name)) continue;
+    itemsToCreate.push({ name: feat.name, type: 'feat', imgUrl: feat.imgUrl || feat.img || '', data: feat.system || feat.data || {} });
   }
 
   return { systemData: sd, itemsToCreate };
@@ -280,8 +286,13 @@ export function levelUpCharacter(actorSd, opts = {}) {
   if (Array.isArray(opts.boosts)) {
     for (const attr of opts.boosts) {
       if (ATTRIBUTE_KEYS.includes(attr)) {
-        sd.abilities[attr] = sd.abilities[attr] || { value: 0 };
-        sd.abilities[attr].value = num(sd.abilities[attr].value) + 1;
+        const ability = sd.abilities[attr] = sd.abilities[attr] || { value: 0 };
+        // From +4 on a boost counts half: two of them raise the modifier by 1
+        if (num(ability.value) >= 4 && !ability.partial) ability.partial = true;
+        else {
+          ability.value = num(ability.value) + 1;
+          ability.partial = false;
+        }
       }
     }
   }
@@ -304,14 +315,16 @@ export function levelUpCharacter(actorSd, opts = {}) {
   const classHp = num(cdata.hp) || CLASS_HP[classSlug] || 8;
   const ancestryHp = num(adata.hp) || 8;
   const conMod = num(sd.abilities.con?.value);
-  const oldMax = num(sd.hp?.max) || 10;
-  const newMax = maxHP({ ancestryHp, classHp, conMod, level: nextLevel, extra: num(sd.hp?.extra) });
-  const hpGain = Math.max(1, newMax - oldMax);
+  // Compared by the same formula: the stored maximum may count feats, or never have been calculated
+  const total = (con, level) => maxHP({ ancestryHp, classHp, conMod: con, level, extra: num(sd.hp?.extra) });
+  const newMax = total(conMod, nextLevel);
+  const hpGain = Math.max(1, newMax - total(num(actorSd?.abilities?.con?.value), currentLevel));
 
   sd.hp = {
     ...(sd.hp || {}),
     max: newMax,
-    value: num(sd.hp?.value) + hpGain,
+    // Someone at full Hit Points stays at full
+    value: num(sd.hp?.value) === num(sd.hp?.max) ? newMax : Math.min(newMax, num(sd.hp?.value) + hpGain),
   };
 
   // 5. Items to create

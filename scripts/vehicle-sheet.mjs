@@ -2,8 +2,10 @@
 // Ficha de Veículo (Veículos terrestres, aquáticos e aéreos).
 // Propulsão, tripulação, passageiros, carga, dureza, limiar de quebra e teste de colisão.
 import { LoomHandlebarsMixin, LoomActorSheet, api } from '/_loom/sdk/index.js';
-import { setPathValue, resolveActorPortrait } from './utils.mjs';
-import { rollCheck, rollDamage } from './roll-engine.mjs';
+import { loadHolder, setPathValue, resolveActorPortrait } from './utils.mjs';
+import { SKILL_ABILITIES } from './config.mjs';
+import { chooseFrom } from './eidolon.mjs';
+import { rollCheck, rollSkill } from './roll-engine.mjs';
 import { localize } from './i18n.mjs';
 
 function num(v) {
@@ -86,13 +88,6 @@ export class Pf2eVehicleSheet extends LoomHandlebarsMixin(LoomActorSheet) {
 
     this.element.addEventListener('input', (e) => this._onFieldChange(e));
     this.element.addEventListener('change', (e) => this._onFieldChange(e));
-    this.element.addEventListener('click', (e) => {
-      const btn = e.target.closest('[data-action]');
-      if (!btn) return;
-      const act = btn.dataset.action;
-      const key = btn.dataset.key;
-      this.onAction(act, key, btn);
-    });
   }
 
   _onFieldChange(event) {
@@ -153,6 +148,30 @@ export class Pf2eVehicleSheet extends LoomHandlebarsMixin(LoomActorSheet) {
     }
   }
 
+  /** The driver rolls: the selected token's character, with one of the skills the vehicle accepts ("Arcana (DC 22)"). */
+  async _rollPiloting() {
+    const sd = this.document?.systemData || {};
+    const fallback = num(sd.piloting?.dc) || 15;
+    const text = String(sd.piloting?.check || sd.details?.pilotingCheck || '');
+    const options = [...text.matchAll(/([A-Za-z][A-Za-z' ]*?)\s*\(DC (\d+)\)/g)].map(([, name, dc]) => ({ name: name.replace(/^or /i, '').trim(), dc: Number(dc) }));
+    const token = [...(window.Loom?.canvas?.tokens?.controlled ?? [])][0];
+    const driver = token ? (await loadHolder(token.castId || token.id).catch(() => null))?.holder : null;
+    if (!driver || driver.type === 'vehicle') {
+      window.Loom?.showToast?.(localize('pf2e.vehicle.selectDriver', 'Select the token of whoever is driving.'), 'warning');
+      return;
+    }
+    const labels = options.map((o) => `${o.name} (${localize('pf2e.rolls.dc', 'DC')} ${o.dc})`);
+    const picked = options.length > 1 ? options[labels.indexOf(await chooseFrom(localize('pf2e.vehicle.pilotingCheck', 'Piloting Check'), labels))] : options[0] ?? { name: '', dc: fallback };
+    if (!picked) return;
+    const skill = Object.keys(SKILL_ABILITIES).find((k) => k === picked.name.toLowerCase());
+    const lore = (driver.systemData?.lore || []).find((l) => /pilot|driving|sailing/i.test(l?.name || '') || (picked.name && picked.name.toLowerCase().startsWith(String(l?.name).toLowerCase())));
+    const label = `${localize('pf2e.vehicle.pilotingCheck', 'Piloting Check')} (${picked.name || localize('pf2e.skills.lore', 'Lore')})`;
+    if (skill) await rollSkill(driver, skill, { label, dc: picked.dc });
+    else if (lore) await rollSkill(driver, `lore:${lore.name}`, { label, dc: picked.dc });
+    // Untrained in the Lore: Intelligence alone
+    else await rollCheck(driver, { label, modifier: num(driver.systemData?.abilities?.int?.value), dc: picked.dc });
+  }
+
   async onAction(action, id, target) {
     if (action === 'pick-portrait') {
       window.Loom?.openAssetPicker?.({
@@ -167,21 +186,19 @@ export class Pf2eVehicleSheet extends LoomHandlebarsMixin(LoomActorSheet) {
     }
 
     if (action === 'roll-piloting') {
-      const sd = this.document?.systemData || {};
-      const dc = num(sd.piloting?.dc) || 15;
-      void rollCheck(this.document, {
-        label: localize('pf2e.vehicle.pilotingCheck', 'Piloting Check'),
-        targetDC: dc,
-      });
+      await this._rollPiloting();
       return;
     }
 
     if (action === 'roll-collision') {
       const sd = this.document?.systemData || {};
-      const formula = sd.collision?.damage || '2d6';
-      void rollDamage(this.document, {
-        label: localize('pf2e.vehicle.collisionDamage', 'Collision Damage'),
+      const formula = String(sd.collision?.damage || sd.attributes?.collisionDamage?.value || '2d6');
+      // The targets halve or avoid it with a basic Reflex save against the collision DC
+      window.Loom?.dispatchRoll?.({
         formula,
+        actorId: this.document.id,
+        mode: 'public',
+        meta: { label: localize('pf2e.vehicle.collisionDamage', 'Collision Damage'), system: 'pf2e', rollType: 'damage', damageType: 'bludgeoning' },
       });
       return;
     }

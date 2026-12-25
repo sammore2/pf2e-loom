@@ -5,7 +5,8 @@
 import { LoomHandlebarsMixin, LoomActorSheet, api, windowManager } from '/_loom/sdk/index.js';
 import { Pf2eCharacterSheet } from './character-sheet.mjs';
 import { Pf2eItemSheet } from './item-sheet.mjs';
-import { setPathValue, resolveActorPortrait } from './utils.mjs';
+import { prepareActorRow } from './prepare-data.mjs';
+import { itemsArray, setPathValue, resolveActorPortrait } from './utils.mjs';
 import { localize } from './i18n.mjs';
 
 function num(v) {
@@ -109,13 +110,11 @@ export class Pf2ePartySheet extends LoomHandlebarsMixin(LoomActorSheet) {
     let levelSum = 0;
 
     for (const mId of memberIds) {
-      let actor = allWorldActors.find((a) => a.id === mId);
-      if (!actor) {
-        try {
-          actor = await api.get(`/actors/${mId}?populate=true`);
-        } catch (_) {}
-      }
-      if (!actor) continue;
+      // With its items and prepared: AC, saves, Perception and maximum HP are calculated, not stored
+      const stored = await api.get(`/actors/${mId}?populate=true`).catch(() => null);
+      if (!stored) continue;
+      const actor = prepareActorRow({ ...stored, items: itemsArray(stored.items) });
+      const named = (type) => itemsArray(stored.items).find((i) => i.type === type)?.name;
 
       const mSd = actor.systemData || {};
       const lvl = num(mSd.level) || 1;
@@ -138,7 +137,7 @@ export class Pf2ePartySheet extends LoomHandlebarsMixin(LoomActorSheet) {
         id: actor.id,
         avatarUrl: resolveActorPortrait(actor),
         level: lvl,
-        ancestryClass: `${mSd.ancestryName || ancestryFallback} · ${mSd.className || classFallback}`,
+        ancestryClass: `${named('ancestry') || ancestryFallback} · ${named('class') || classFallback}`,
         hp: { value: hpVal, max: hpMax, temp: hpTemp, pct: hpPct },
         ac: num(mSd.armor?.value) || 10,
         perception: num(mSd.perception?.total),
@@ -177,15 +176,19 @@ export class Pf2ePartySheet extends LoomHandlebarsMixin(LoomActorSheet) {
 
     root.querySelectorAll('input[name], select[name], textarea[name]').forEach((input) => {
       input.oninput = () => {
-        this._pendingFields.set(input.name, input.value);
+        this._pendingFields.set(input.name, input.type === 'number' ? num(input.value) : input.value);
         clearTimeout(this._formSaveTimer);
         this._formSaveTimer = setTimeout(() => this._flushPendingSaves(), 400);
       };
       input.onchange = () => {
-        this._pendingFields.set(input.name, input.value);
+        this._pendingFields.set(input.name, input.type === 'number' ? num(input.value) : input.value);
         clearTimeout(this._formSaveTimer);
         this._flushPendingSaves();
       };
+    });
+
+    root.querySelectorAll('select[data-action="set-exploration-activity"]').forEach((select) => {
+      select.onchange = () => this.onAction('set-exploration-activity', select.dataset.id, select, true);
     });
 
     const actorSelect = root.querySelector('[data-action="member-add-select"]');
@@ -224,7 +227,7 @@ export class Pf2ePartySheet extends LoomHandlebarsMixin(LoomActorSheet) {
     this.render();
   }
 
-  async onAction(action, id, target) {
+  async onAction(action, id, target, changed = false) {
     if (action === 'tab') {
       const tab = target?.dataset?.tab || target?.closest?.('[data-tab]')?.dataset?.tab;
       if (tab) {
@@ -266,6 +269,7 @@ export class Pf2ePartySheet extends LoomHandlebarsMixin(LoomActorSheet) {
     }
 
     if (action === 'set-exploration-activity') {
+      if (!changed) return; // the click that opens the list
       const actorId = target?.dataset?.id || target?.closest?.('[data-id]')?.dataset?.id || id;
       const value = target?.value;
       if (!actorId || !value) return;

@@ -18,12 +18,14 @@ export const grantsFamiliar = (item) => item?.type === 'feat' && FAMILIAR_GRANTS
 /** The familiar's statistics from its master's system data. Pure: used by the sheet's sync button and by the links. */
 export function familiarStats(msd = {}) {
   const level = num(msd.level) || 1;
-  const skill = level + Math.max(num(msd.abilities?.dex?.value), num(msd.abilities?.int?.value));
+  // Level plus the master's spellcasting attribute, Charisma for one who casts no spells
+  const casts = (msd.spellcasting?.effectiveRank || msd.spellcasting?.rank || 'U') !== 'U';
+  const skill = level + num(msd.abilities?.[casts ? msd.spellcasting.attribute : 'cha']?.value);
   return {
     level,
     hp: { max: level * 5 },
     ac: { value: num(msd.armor?.value) || 15 },
-    perception: { total: num(msd.perception?.total) || (level + num(msd.abilities?.wis?.value)) },
+    perception: { total: skill },
     saves: {
       fortitude: { total: num(msd.saves?.fortitude?.total) || (level + num(msd.abilities?.con?.value)) },
       reflex: { total: num(msd.saves?.reflex?.total) || (level + num(msd.abilities?.dex?.value)) },

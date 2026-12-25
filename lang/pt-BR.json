@@ -646,6 +646,7 @@
       "syncSuccess": "Estatísticas sincronizadas com o Mestre {name}!"
     },
     "vehicle": {
+      "selectDriver": "Selecione o token de quem está pilotando.",
       "title": "Veículo PF2e",
       "crew": "Tripulação",
       "passengers": "Passageiros",
@@ -933,6 +934,7 @@
       "basic": "Básico"
     },
     "featCategories": {
+      "class": "Talento de Classe",
       "ancestry": "Talento de Ancestralidade",
       "general": "Talento Geral",
       "skill": "Talento de Perícia"

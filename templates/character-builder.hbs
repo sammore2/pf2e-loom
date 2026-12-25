@@ -288,9 +288,11 @@
         <h2>{{localize "pf2e.builder.selectFeat"}}</h2>
         <input type="text" class="tat-in builder-search" placeholder="Search 1st level feat..." data-action="search-step" />
       </div>
+      {{#each featSlots}}
+      <h3 class="tat-label">{{label}}</h3>
       <div class="builder-cards-grid">
         {{#each feats}}
-        <div class="builder-card{{#if selected}} is-selected{{/if}}" data-action="select-feat" data-id="{{id}}" data-tooltip-type="pf2e-card" data-tooltip-source="source" data-tooltip-pack="{{sourceId}}" data-tooltip-id="{{entryId}}">
+        <div class="builder-card{{#if selected}} is-selected{{/if}}" data-action="select-feat" data-id="{{id}}" data-slot="{{slot}}" data-tooltip-type="pf2e-card" data-tooltip-source="source" data-tooltip-pack="{{sourceId}}" data-tooltip-id="{{entryId}}">
           <div class="card-title-row">
             <span class="builder-card-title-group">
               <img class="builder-card-icon" src="{{imgUrl}}" alt="" onerror="this.style.display='none'" />
@@ -300,6 +302,7 @@
         </div>
         {{/each}}
       </div>
+      {{/each}}
     </section>
     {{/if}}
 

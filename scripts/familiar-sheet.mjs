@@ -2,7 +2,7 @@
 // Ficha de Familiar (Minion vinculado a um conjurador/mestre).
 // Estatísticas derivam do nível e testes do Mestre, com slots para habilidades diárias de familiar e mestre.
 import { LoomHandlebarsMixin, LoomActorSheet, api } from '/_loom/sdk/index.js';
-import { fmtMod, setPathValue, resolveActorPortrait } from './utils.mjs';
+import { fmtMod, promptLoomInput, setPathValue, resolveActorPortrait } from './utils.mjs';
 import { rollCheck, rollSave, rollPerception } from './roll-engine.mjs';
 import { localize } from './i18n.mjs';
 import { statsFromMaster } from './familiar.mjs';
@@ -89,13 +89,6 @@ export class Pf2eFamiliarSheet extends LoomHandlebarsMixin(LoomActorSheet) {
 
     this.element.addEventListener('input', (e) => this._onFieldChange(e));
     this.element.addEventListener('change', (e) => this._onFieldChange(e));
-    this.element.addEventListener('click', (e) => {
-      const btn = e.target.closest('[data-action]');
-      if (!btn) return;
-      const act = btn.dataset.action;
-      const key = btn.dataset.key;
-      this.onAction(act, key, btn);
-    });
   }
 
   _onFieldChange(event) {
@@ -171,14 +164,14 @@ export class Pf2eFamiliarSheet extends LoomHandlebarsMixin(LoomActorSheet) {
 
     if (action === 'roll-perception') {
       const sd = this.document?.systemData || {};
-      void rollPerception(this.document, { modifier: num(sd.perception?.total) });
+      void rollPerception(this.document);
       return;
     }
 
     if (action === 'roll-save') {
       const saveKey = target?.dataset?.key || 'fortitude';
       const sd = this.document?.systemData || {};
-      void rollSave(this.document, saveKey, { modifier: num(sd.saves?.[saveKey]?.total) });
+      void rollSave(this.document, saveKey);
       return;
     }
 
@@ -193,7 +186,7 @@ export class Pf2eFamiliarSheet extends LoomHandlebarsMixin(LoomActorSheet) {
     }
 
     if (action === 'ability-add') {
-      const name = prompt(localize('pf2e.familiar.addAbility', '+ Habilidade'));
+      const name = await promptLoomInput({ title: localize('pf2e.familiar.addAbility', '+ Habilidade'), label: localize('pf2e.sheets.name', 'Name') });
       if (!name) return;
       const sd = this.document?.systemData || {};
       const abilities = Array.isArray(sd.abilities) ? [...sd.abilities] : [];

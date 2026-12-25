@@ -416,6 +416,13 @@ export function normalizeCompendiumActorData(sd, type) {
     };
   }
 
+  // Hazards and vehicles keep their saves where the roll looks for them
+  if (type === 'hazard' || type === 'vehicle') {
+    for (const k of Object.keys(SAVE_ABILITIES)) {
+      if (sd.saves?.[k]?.value !== undefined && !sd.saves[k].total) sd.saves[k].total = num(sd.saves[k].value);
+    }
+  }
+
   if (type === 'npc' || type === 'character') {
     const hasOrcStats = sd.attributes?.ac?.value !== undefined || sd.saves?.fortitude?.value !== undefined || sd.perception?.mod !== undefined;
     if (hasOrcStats) {

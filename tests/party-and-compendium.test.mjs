@@ -68,7 +68,7 @@ test('Builder applies a core background and validates its distinct attribute cho
 
     const feat = { type: 'feat', name: 'Student of the Canon', data: {} };
     const { systemData, itemsToCreate } = buildInitialCharacter({}, {
-      backgroundItem, backgroundChoices, backgroundGrants: [feat], feat1Item: feat,
+      backgroundItem, backgroundChoices, backgroundGrants: [feat], featItems: [feat],
       attributeBoosts: { con: 1 }, trainedSkills: ['medicine'],
     });
     assert.equal(systemData.abilities.wis.value, 1);

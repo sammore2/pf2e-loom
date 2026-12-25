@@ -300,17 +300,21 @@ export function mitigationFromActor(systemData = {}) {
 
   // What the sheet lists by hand counts too: "fire 5" for a value, "fire" for an immunity
   const typed = (key) => [sd.traits?.[key]].flat().filter((v) => typeof v === 'string' && v.trim());
+  // Compendium creatures, hazards and vehicles list them under `attributes`
+  const listed = (key) => (Array.isArray(sd.attributes?.[key]) ? sd.attributes[key] : []).filter((e) => e?.type);
   const rawImmunities = [
+    ...listed('immunities'),
     ...(Array.isArray(sd.immunities) ? sd.immunities : []), ...(Array.isArray(derived.immunities) ? derived.immunities : []), ...typed('immunities').map((v) => v.trim().toLowerCase()),
   ];
 
-  const immunities = rawImmunities
+  const immunities = [...new Set(rawImmunities
     .map((imm) => (typeof imm === 'object' && imm?.type ? String(imm.type) : String(imm || '')))
-    .filter(Boolean);
+    .filter(Boolean))];
 
   const resistances = { ...(derived.resistances || {}) };
   const weaknesses = { ...(derived.weaknesses || {}) };
   for (const [key, target] of [['resistances', resistances], ['weaknesses', weaknesses]]) {
+    for (const { type, value } of listed(key)) target[type] = Math.max(num(target[type]), num(value));
     for (const entry of typed(key)) {
       const [, type, value] = entry.toLowerCase().match(/^(.+?)\s+(\d+)$/) || [];
       if (type) target[type] = Math.max(num(target[type]), num(value));

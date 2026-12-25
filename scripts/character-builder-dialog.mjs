@@ -7,6 +7,7 @@ import { fmtMod } from './utils.mjs';
 import { buildInitialCharacter, getAncestryAttributes, getBackgroundBenefits, getLevelOneChoices, resolveBackgroundChoices } from './character-builder.mjs';
 import { sendChatCard } from './chat-card.mjs';
 import { applyCompendiumGrants, resolveItemChoices } from './item-actions.mjs';
+import { CLASSES_WITH_LEVEL_1_FEAT } from './progression-tables.mjs';
 import { HERITAGE_ANCESTRY_INDEX, LEVEL1_FEAT_INDEX, LEVEL1_SPELL_INDEX } from './builder-index.mjs';
 
 const CASTER_SPECS = {
@@ -160,7 +161,7 @@ export class Pf2eCharacterBuilderDialog extends LoomHandlebarsMixin(BaseWindow) 
     background: null,
     classItem: null,
     trainedSkills: new Set(),
-    feat1: null,
+    feats: {},
     spells: new Set(),
   };
 
@@ -301,7 +302,6 @@ export class Pf2eCharacterBuilderDialog extends LoomHandlebarsMixin(BaseWindow) 
 
     const ancestryFeats = [];
     const classFeats = [];
-    const generalFeats = [];
     for (const f of packs.feats) {
       const idx = f.entryId ? LEVEL1_FEAT_INDEX[f.entryId] : null;
       if (!idx) continue; // Only level <= 1 feats from the builder index
@@ -315,14 +315,16 @@ export class Pf2eCharacterBuilderDialog extends LoomHandlebarsMixin(BaseWindow) 
         if (!selectedAncSlug || traitSet.has(selectedAncSlug) || (selectedHerSlug && traitSet.has(selectedHerSlug))) {
           ancestryFeats.push(f);
         }
-      } else if (cat === 'general' || cat === 'skill') {
-        generalFeats.push(f);
       }
     }
 
-    const feats = filterList([...ancestryFeats, ...classFeats, ...generalFeats]).slice(0, 120).map((item) => ({
-      ...item,
-      selected: this._selections.feat1?.id === item.id,
+    // Everyone starts with an ancestry feat; most martial classes with a class feat too
+    const featSlots = [
+      { slot: 'ancestry', label: localize('pf2e.featCategories.ancestry', 'Ancestry Feat'), list: ancestryFeats },
+      ...(CLASSES_WITH_LEVEL_1_FEAT.has(selectedClassSlug) ? [{ slot: 'class', label: localize('pf2e.featCategories.class', 'Class Feat'), list: classFeats }] : []),
+    ].map(({ slot, label, list }) => ({
+      label,
+      feats: filterList(list).slice(0, 120).map((item) => ({ ...item, slot, selected: this._selections.feats[slot]?.id === item.id })),
     }));
 
     const casterSpec = CASTER_SPECS[selectedClassSlug] || null;
@@ -411,7 +413,7 @@ export class Pf2eCharacterBuilderDialog extends LoomHandlebarsMixin(BaseWindow) 
       heritages,
       backgrounds,
       classes,
-      feats,
+      featSlots,
       attributes,
       skills,
       classItem: this._classItem,
@@ -457,7 +459,7 @@ export class Pf2eCharacterBuilderDialog extends LoomHandlebarsMixin(BaseWindow) 
   async onAction(action, id, target) {
     if (action === 'goto-step') {
       const targetStep = Number(target?.dataset?.step || id);
-      if (Number.isFinite(targetStep) && targetStep >= 1 && targetStep <= 7) {
+      if (Number.isFinite(targetStep) && targetStep >= 1 && targetStep <= 8) {
         this._step = targetStep;
         this._search = '';
         this.render();
@@ -487,6 +489,7 @@ export class Pf2eCharacterBuilderDialog extends LoomHandlebarsMixin(BaseWindow) 
       if (!found || found.id === this._selections.ancestry?.id) return;
       this._selections.ancestry = found;
       this._selections.heritage = null;
+      this._selections.feats.ancestry = null;
       this._ancestryItem = null;
       this._attributeChoices.ancestryBoosts = [];
       const item = await fetchFullItem(found);
@@ -528,6 +531,7 @@ export class Pf2eCharacterBuilderDialog extends LoomHandlebarsMixin(BaseWindow) 
       const found = packs.classes.find((i) => i.id === id);
       if (!found || found.id === this._selections.classItem?.id) return;
       this._selections.classItem = found;
+      this._selections.feats.class = null;
       this._selections.spells = new Set();
       this._classItem = null;
       this._attributeChoices.classKey = '';
@@ -574,7 +578,8 @@ export class Pf2eCharacterBuilderDialog extends LoomHandlebarsMixin(BaseWindow) 
     if (action === 'select-feat') {
       const packs = await loadBuilderPacks();
       const found = packs.feats.find((i) => i.id === id);
-      if (found) this._selections.feat1 = found;
+      const slot = target?.dataset?.slot || 'ancestry';
+      if (found) this._selections.feats[slot] = this._selections.feats[slot]?.id === found.id ? null : found;
       this.render();
       return;
     }
@@ -669,7 +674,7 @@ export class Pf2eCharacterBuilderDialog extends LoomHandlebarsMixin(BaseWindow) 
     const ancestryItem = this._ancestryItem;
     const heritageItem = await fetchFullItem(this._selections.heritage);
     const classItem = this._classItem;
-    const feat1Item = await fetchFullItem(this._selections.feat1);
+    const featItems = (await Promise.all(Object.values(this._selections.feats).map((ref) => fetchFullItem(ref)))).filter(Boolean);
     const { spells: spellPackList = [], grantSources = {} } = await loadBuilderPacks();
     const chosenSpells = await Promise.all(
       Array.from(this._selections.spells)
@@ -699,7 +704,7 @@ export class Pf2eCharacterBuilderDialog extends LoomHandlebarsMixin(BaseWindow) 
       heritageItem,
       backgroundItem,
       classItem,
-      feat1Item,
+      featItems,
       levelOne: training,
       trainedSkills: training.trainedSkills,
       backgroundChoices: background,

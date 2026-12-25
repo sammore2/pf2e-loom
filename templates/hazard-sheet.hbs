@@ -65,14 +65,19 @@
 
   {{!-- Desativar (Disable) --}}
   <section class="tat-block">
-    <h3 class="tat-label"><i class="fa-solid fa-wrench"></i> {{localize "pf2e.hazard.disable"}}</h3>
+    <h3 class="tat-label"><i class="fa-solid fa-wrench"></i> {{localize "pf2e.hazard.disable"}} <button type="button" class="tat-icon" data-action="post-text" data-key="disable" title="{{localize "pf2e.hazard.disable"}}"><i class="fa-solid fa-message"></i></button></h3>
     <textarea class="tat-in tat-notes" name="sd:disable" placeholder="...">{{disable}}</textarea>
   </section>
 
   {{!-- Rotina / Reação --}}
   <section class="tat-block">
-    <h3 class="tat-label"><i class="fa-solid fa-bolt"></i> {{#if isComplex}}{{localize "pf2e.hazard.routine"}}{{else}}{{localize "pf2e.hazard.reaction"}}{{/if}}</h3>
+    <h3 class="tat-label"><i class="fa-solid fa-bolt"></i> {{#if isComplex}}{{localize "pf2e.hazard.routine"}}{{else}}{{localize "pf2e.hazard.reaction"}}{{/if}} <button type="button" class="tat-icon" data-action="post-text" data-key="routine" title="{{localize "pf2e.hazard.routine"}}"><i class="fa-solid fa-message"></i></button></h3>
     <textarea class="tat-in tat-notes" name="sd:routine" placeholder="...">{{routine}}</textarea>
+  </section>
+
+  <section class="tat-block">
+    <h3 class="tat-label">{{localize "pf2e.sheets.description"}} <button type="button" class="tat-icon" data-action="post-text" data-key="description" title="{{localize "pf2e.sheets.description"}}"><i class="fa-solid fa-message"></i></button></h3>
+    <textarea class="tat-in tat-notes" name="sd:description" placeholder="...">{{description}}</textarea>
   </section>
 
   {{!-- Reinicialização (Reset) --}}
