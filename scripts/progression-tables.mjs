@@ -193,7 +193,8 @@ export const ROGUE_PROGRESSION = {
  */
 export function getProgressionChoicesForLevel(level, classSlug = '') {
   const slug = String(classSlug || '').toLowerCase().trim();
-  const isRogue = slug === 'rogue';
+  // Investigators advance their skills like rogues
+  const isRogue = slug === 'rogue' || slug === 'investigator';
 
   // Ancestry feat
   const ancestryFeat = STANDARD_PROGRESSION.ancestryFeats.includes(level);
@@ -212,9 +213,10 @@ export function getProgressionChoicesForLevel(level, classSlug = '') {
   // Skill feat
   let skillFeat = false;
   if (isRogue) {
-    skillFeat = ROGUE_PROGRESSION.skillFeats.includes(level);
+    skillFeat = ROGUE_PROGRESSION.skillFeats.includes(level) && (slug === 'rogue' || level > 1);
   } else {
-    skillFeat = STANDARD_PROGRESSION.skillFeats.includes(level);
+    // Stylish Tricks: swashbucklers get three more
+    skillFeat = STANDARD_PROGRESSION.skillFeats.includes(level) || (slug === 'swashbuckler' && [3, 7, 15].includes(level));
   }
 
   // Skill increase

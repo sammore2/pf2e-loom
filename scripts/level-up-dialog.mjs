@@ -9,6 +9,7 @@ import { CASTERS, CLASS_HP, getProgressionChoicesForLevel, SKILL_RANK_MIN_LEVEL 
 import { levelUpCharacter } from './character-builder.mjs';
 import { sendChatCard } from './chat-card.mjs';
 import { applyCompendiumGrants, resolveItemChoices } from './item-actions.mjs';
+import { isFeatForSlot, isSpellForLevel } from './level-up-options.mjs';
 
 const RULESET_OWNER = 'pf2e';
 let _featsCache = null;
@@ -120,6 +121,7 @@ export class Pf2eLevelUpDialog extends LoomHandlebarsMixin(BaseWindow) {
 
     const classItem = this._items.find((i) => i.type === 'class');
     const ancestryItem = this._items.find((i) => i.type === 'ancestry');
+    const cdata = classItem?.system ?? classItem?.data ?? {};
     const classSlug = String(cdata.slug || classItem?.name || '').trim().toLowerCase();
     const classHp = Number(cdata.hp) || CLASS_HP[classSlug] || 8;
     const conMod = Number(sd.abilities?.con?.value) || 0;
@@ -182,11 +184,14 @@ export class Pf2eLevelUpDialog extends LoomHandlebarsMixin(BaseWindow) {
     ].filter(Boolean);
 
     const allFeats = slotDefs.length ? await loadCompendiumFeats() : [];
+    const owned = new Set(this._items.map((i) => `${i.type}:${i.name}`));
+    const slugOf = (i) => String((i?.system ?? i?.data)?.slug || i?.name || '').trim().toLowerCase().replace(/\s+/g, '-');
+    const origin = { level: nextLevel, classSlug, ancestrySlugs: this._items.filter((i) => ['ancestry', 'heritage'].includes(i.type)).map(slugOf) };
     const featSlots = slotDefs.map((slot) => {
       const q = String(this._searchBySlot[slot.key] || '').toLowerCase().trim();
       const selected = this._selectedFeats[slot.key] || null;
       const feats = allFeats
-        .filter((f) => !q || (f.name || '').toLowerCase().includes(q))
+        .filter((f) => (!q || (f.name || '').toLowerCase().includes(q)) && !owned.has(`feat:${f.name}`) && isFeatForSlot(f.entryId, slot.key, origin))
         .slice(0, 30)
         .map((f) => ({ ...f, slotKey: slot.key, isSelected: selected?.id === f.id }));
       return { key: slot.key, label: slot.label, searchQuery: this._searchBySlot[slot.key] || '', selectedFeat: selected, feats };
@@ -198,7 +203,7 @@ export class Pf2eLevelUpDialog extends LoomHandlebarsMixin(BaseWindow) {
       const allSpells = await loadCompendiumSpells();
       const sq = this._spellSearchQuery.toLowerCase().trim();
       spellList = allSpells
-        .filter((s) => !sq || (s.name || '').toLowerCase().includes(sq))
+        .filter((s) => (!sq || (s.name || '').toLowerCase().includes(sq)) && !owned.has(`spell:${s.name}`) && isSpellForLevel(s.entryId, nextLevel, sd.spellcasting?.tradition || CASTERS[classSlug].tradition))
         .slice(0, 30)
         .map((s) => ({ ...s, isSelected: this._selectedSpells.has(s.id) }));
     }
