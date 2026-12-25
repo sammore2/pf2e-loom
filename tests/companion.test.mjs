@@ -34,3 +34,16 @@ test('a companion adds its own attributes and level to its Strikes', () => {
   assert.equal(buildStrike(wolf, jaws).total, 4 + 4 + 2);
   assert.equal(buildDamage(wolf, jaws).formula, '2d8 + 3');
 });
+
+test('a companion typed in from another book grows like the others; a missing number is refused', async () => {
+  const { customCompanion, companionMaxHp, companionStats } = await import('../scripts/companion-data.mjs');
+  const form = { name: 'Raptor', str: '2', dex: '3', con: '1', int: '-4', wis: '2', cha: '0', hp: '6', skill: 'Stealth', speed: '40 feet', attack: 'Claw', die: 'd6', damageType: 'slashing', traits: 'Agile, finesse' };
+  const base = customCompanion(form);
+  assert.deepEqual(base.attacks, [['Claw', 'd6', 'slashing', ['agile', 'finesse']]]);
+  assert.equal(companionMaxHp(base, 1, 2), 20);
+  assert.equal(companionStats(base, { stage: 1 }).abilities.dex, 4);
+  assert.equal(companionStats(base, { stage: 1 }).skills.stealth, 2);
+  assert.equal(customCompanion({ ...form, wis: '' }), null);
+  assert.equal(customCompanion({ ...form, die: 'd7' }), null);
+  assert.equal(customCompanion({ ...form, skill: 'constructor' }).skill, '');
+});

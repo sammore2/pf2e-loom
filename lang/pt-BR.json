@@ -519,6 +519,7 @@
       "panache": "Panache"
     },
     "companion": {
+      "custom": {"title":"Companheiro de outro livro","option":"✎ De outro livro…","missing":"Preencha o nome, os seis modificadores, os Pontos de Vida, o ataque e o dado dele (d4 a d12).","name":"Nome","size":"Tamanho","str":"Força","dex":"Destreza","con":"Constituição","int":"Inteligência","wis":"Sabedoria","cha":"Carisma","hp":"Pontos de Vida (ancestralidade)","skill":"Perícia treinada (em inglês)","speed":"Deslocamento","senses":"Sentidos","attack":"Ataque","die":"Dado de dano","damageType":"Tipo de dano (em inglês)","traits":"Traços do ataque (agile, finesse)","support":"Benefício de suporte","maneuver":"Manobra avançada"},
       "sheet": "Ficha",
       "openSheet": "Abrir a ficha vinculada, criando na primeira vez",
       "chooseKind": "Escolha o companheiro de {feat}",

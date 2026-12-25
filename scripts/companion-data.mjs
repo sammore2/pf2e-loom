@@ -2,6 +2,8 @@
 // Base statistics of the Player Core animal companions and of the inventor's construct companion. The compendium
 // packs have the feats that grant them but not these numbers. Texts are short mechanical summaries.
 
+import { SKILL_ABILITIES } from './config.mjs';
+
 const SCENT = 'low-light vision, scent (imprecise, 30 feet)';
 const AGILE = ['agile'];
 const FINESSE = ['finesse'];
@@ -120,6 +122,25 @@ export const SPECIALIZATIONS = {
   Tracker: { ability: 'wis', skills: { survival: 2 }, note: 'Moves at full Speed while following tracks.' },
   Wrecker: { ability: 'str', skills: { athletics: 3 }, note: 'Its unarmed attacks ignore half an object\'s Hardness.' },
 };
+
+const DIE = /^d(4|6|8|10|12)$/;
+const words = (v) => String(v ?? '').split(',').map((w) => w.trim().toLowerCase()).filter(Boolean);
+
+/** A companion typed in from a book the packs do not have; null while a number, the name or the attack is missing. */
+export function customCompanion(form) {
+  const mods = ['str', 'dex', 'con', 'int', 'wis', 'cha'].map((key) => (String(form[key] ?? '').trim() === '' ? NaN : Number(form[key])));
+  const hp = Number(form.hp);
+  const attack = String(form.attack ?? '').trim();
+  const die = String(form.die ?? '').trim().toLowerCase();
+  if (!String(form.name ?? '').trim() || mods.some((m) => !Number.isInteger(m) || m < -5 || m > 7) || !(hp > 0) || !attack || !DIE.test(die)) return null;
+  const maneuver = String(form.maneuver ?? '').trim();
+  return {
+    ...animal(mods, hp, words(form.skill).find((s) => Object.hasOwn(SKILL_ABILITIES, s)) || '', String(form.senses ?? '').trim(), String(form.speed ?? '').trim(),
+      [[attack, die, words(form.damageType)[0] || 'bludgeoning', words(form.traits)]], '', maneuver ? ['Advanced Maneuver', '1', maneuver] : null),
+    support: String(form.support ?? '').trim(),
+    size: String(form.size ?? '').trim() || 'Small',
+  };
+}
 
 const PATHS = { nimble: ['dex', 2], savage: ['str', 3], indomitable: ['con', 3] };
 

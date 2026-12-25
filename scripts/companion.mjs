@@ -4,7 +4,7 @@
 import { getDefaultData } from './schema.mjs';
 import { RANK_KEYS, SAVE_KEYS } from './config.mjs';
 import { itemsArray, mergeDefaults, num } from './utils.mjs';
-import { COMPANIONS, CONSTRUCT, GRANTS, SPECIALIZATIONS, companionMaxHp, companionStats, growthOf, isConstructGrant } from './companion-data.mjs';
+import { COMPANIONS, CONSTRUCT, GRANTS, SPECIALIZATIONS, companionMaxHp, companionStats, customCompanion, growthOf, isConstructGrant } from './companion-data.mjs';
 import { actorPath, choose, chooseFrom, loadLinked, openActorSheet, openEidolon, opensEidolon, shareOwnership, toast } from './eidolon.mjs';
 import { localize } from './i18n.mjs';
 import { grantsFamiliar, openFamiliar } from './familiar.mjs';
@@ -59,14 +59,55 @@ const attackData = (stats, [, die, damageType, traits]) => ({
 
 const actionItem = (name, actions, description) => ({ name, type: 'action', data: { ...getDefaultData('action'), actions, description } });
 
+/** The base statistics of a companion: typed in by the player, or one of the known kinds. */
+const savedBase = (saved) => saved?.base ?? baseOf(saved?.kind);
+
+const CUSTOM_FIELDS = [
+  ['name', ''], ['size', 'Small'], ['str', '2'], ['dex', '2'], ['con', '2'], ['int', '-4'], ['wis', '1'], ['cha', '0'], ['hp', '6'],
+  ['skill', 'survival'], ['speed', '30 feet'], ['senses', ''], ['attack', 'Jaws'], ['die', 'd8'], ['damageType', 'piercing'], ['traits', ''], ['support', ''], ['maneuver', ''],
+];
+
+/** Asks for the statistics printed in the book; asks again while something is missing. */
+async function askCustom() {
+  let values = Object.fromEntries(CUSTOM_FIELDS);
+  for (;;) {
+    const form = document.createElement('div');
+    form.style.cssText = 'display:grid;grid-template-columns:1fr 2fr;gap:6px;align-items:center;';
+    const inputs = {};
+    for (const [key] of CUSTOM_FIELDS) {
+      const label = document.createElement('label');
+      label.textContent = localize(`pf2e.companion.custom.${key}`, key);
+      inputs[key] = document.createElement(['support', 'maneuver'].includes(key) ? 'textarea' : 'input');
+      inputs[key].className = 'tat-in';
+      inputs[key].value = values[key];
+      form.append(label, inputs[key]);
+    }
+    const read = () => Object.fromEntries(Object.entries(inputs).map(([key, el]) => [key, el.value]));
+    const answer = await choose(localize('pf2e.companion.custom.title', 'Companion from another book'), form,
+      [{ action: 'create', label: localize('pf2e.eidolon.pick', 'Choose'), variant: 'primary', callback: read }]);
+    if (!answer || typeof answer !== 'object') return null;
+    const base = customCompanion(answer);
+    if (base) return { name: answer.name.trim(), base };
+    values = answer;
+    toast('pf2e.companion.custom.missing', 'Fill in the name, the six modifiers, the Hit Points, the attack and its die (d4 to d12).', {}, 'warning');
+  }
+}
+
 async function createCompanion(master, grant) {
   const { api } = window.Loom;
   let kind = 'Construct';
+  let custom = null;
   if (!isConstructGrant(grant)) {
-    kind = await chooseFrom(localize('pf2e.companion.chooseKind', 'Choose the companion of {feat}', { feat: grant }), Object.keys(COMPANIONS));
+    const other = localize('pf2e.companion.custom.option', '✎ From another book…');
+    kind = await chooseFrom(localize('pf2e.companion.chooseKind', 'Choose the companion of {feat}', { feat: grant }), [...Object.keys(COMPANIONS), other]);
     if (!kind) return null;
+    if (kind === other) {
+      custom = await askCustom();
+      if (!custom) return null;
+      kind = custom.name;
+    }
   }
-  const base = baseOf(kind);
+  const base = custom?.base ?? baseOf(kind);
   const level = num(master.systemData?.level) || 1;
   const young = growthData(base, { stage: 0 }, level);
   const companion = await api.post('/actors', {
@@ -76,7 +117,7 @@ async function createCompanion(master, grant) {
       ...young,
       hp: { ...young.hp, value: young.hp.max },
       masterId: master.id,
-      companion: { kind, stage: 0, path: '', specs: [] },
+      companion: { kind, stage: 0, path: '', specs: [], ...(custom ? { base } : {}) },
       traits: [kind === 'Construct' ? 'construct' : 'animal', 'minion'],
       details: { biography: [`Size: ${base.size}`, `Speed: ${base.speed}`, `Senses: ${base.senses}`, base.special].filter(Boolean).join('\n') },
     }, getDefaultData('npc')),
@@ -114,7 +155,7 @@ async function chooseGrowth(grant, names, saved) {
 async function growCompanion(companion, grant, names, level) {
   const { api } = window.Loom;
   const saved = companion.systemData?.companion || {};
-  const base = baseOf(saved.kind);
+  const base = savedBase(saved);
   if (!base) return;
   const growth = await chooseGrowth(grant, names, saved);
   const before = { stage: num(saved.stage), path: saved.path || '', specs: listOf(saved.specs) };
@@ -178,7 +219,7 @@ async function syncCompanions(master) {
     try {
       const companion = await api.get(actorPath(id));
       const sd = companion?.systemData;
-      const base = baseOf(sd?.companion?.kind);
+      const base = savedBase(sd?.companion);
       if (!base || sd.masterId !== master.id || num(sd.level) === level) continue;
       await api.put(actorPath(id), { systemData: withCurrentHp(levelData(base, num(sd.abilities?.con), level), sd.hp) });
     } catch (err) {

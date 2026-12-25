@@ -519,6 +519,7 @@
       "panache": "Panache"
     },
     "companion": {
+      "custom": {"title":"Companion from another book","option":"✎ From another book…","missing":"Fill in the name, the six modifiers, the Hit Points, the attack and its die (d4 to d12).","name":"Name","size":"Size","str":"Strength","dex":"Dexterity","con":"Constitution","int":"Intelligence","wis":"Wisdom","cha":"Charisma","hp":"Hit Points (ancestry)","skill":"Trained skill","speed":"Speed","senses":"Senses","attack":"Attack","die":"Damage die","damageType":"Damage type","traits":"Attack traits (agile, finesse)","support":"Support benefit","maneuver":"Advanced maneuver"},
       "sheet": "Sheet",
       "openSheet": "Open the linked sheet, creating it the first time",
       "chooseKind": "Choose the companion of {feat}",
