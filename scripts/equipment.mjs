@@ -1,6 +1,8 @@
 // PF2E — scripts/equipment.mjs
 // Equipment resolution: equipped armor, shield, weapons, and equipment state.
 
+import { reinforcedShield } from './runes.mjs';
+
 export const EQUIPMENT_STATES = ['carried', 'worn', 'held', 'stowed'];
 
 function num(v) {
@@ -34,8 +36,11 @@ export function itemRunes(item) {
 export function shieldHp(item) {
   const data = item?.system ?? item?.data ?? {};
   const value = num(data.hp?.value ?? data.hp);
-  const max = num(data.hpMax) || num(data.hp?.max) || value;
-  return { value, max, brokenThreshold: num(data.brokenThreshold) || Math.floor(max / 2) };
+  const base = num(data.hpMax) || num(data.hp?.max) || value;
+  const { hpMax: max, hardness } = reinforcedShield(num(data.runes?.reinforcing), num(data.hardness), base);
+  // An undamaged shield starts at the Hit Points its rune gives
+  if (value === base) return { value: max, max, hardness, brokenThreshold: num(data.brokenThreshold) || Math.floor(max / 2) };
+  return { value, max, hardness, brokenThreshold: num(data.brokenThreshold) || Math.floor(max / 2) };
 }
 
 /** Gets the active worn armor item from actor items. */

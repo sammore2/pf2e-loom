@@ -3,6 +3,7 @@ import { localize } from './i18n.mjs';
 import { collectRuleElements } from './rule-elements.mjs';
 import { applyDegreeAdjustments } from './degree-adjustments.mjs';
 import { resolveActorPortrait, currentTargetIds, getActorType, itemsArray, loadHolder, withRemovedConditions } from './utils.mjs';
+import { selectedTokenIds } from './battlefield.mjs';
 import { getHeldShield, shieldHp } from './equipment.mjs';
 import { prepareActorRow, withPreparedHp } from './prepare-data.mjs';
 import { rollAttack, rollDamage, rollSpellAttack, rollSpellDamage, rollSpellSave } from './roll-engine.mjs';
@@ -75,7 +76,9 @@ export function evaluateRollDegree(roll) {
     return { degree: null, natural: null, dc: Number.isFinite(dc) ? dc : null, total };
   }
 
-  const adjusted = applyDegreeAdjustments(degreeOfSuccess(total, natural, dc), roll?.meta?.degreeAdjustments);
+  let base = degreeOfSuccess(total, natural, dc);
+  if (roll?.meta?.keen && natural === 19 && base === 'success') base = 'critSuccess';
+  const adjusted = applyDegreeAdjustments(base, roll?.meta?.degreeAdjustments);
   return { degree: adjusted.degree, natural, dc, total, ...(adjusted.source ? { adjustedBy: adjusted.source } : {}) };
 }
 
@@ -326,7 +329,7 @@ export function renderPf2eRollCard(roll, esc) {
   if (isAttackRoll && meta.itemId && meta.attackerId && !missed) {
     const rollBtn = (crit, label) => `<button type="button" class="pf2e-dmg-apply-btn pf2e-roll-dmg-btn" data-crit="${crit}">${safeEsc(label)}</button>`;
     attackBar = `
-      <div class="pf2e-damage-application-bar pf2e-attack-damage-bar" data-actor-id="${safeEsc(meta.attackerId)}" data-item-id="${safeEsc(meta.itemId)}" data-kind="${rollTypeLower === 'attack' ? 'weapon' : 'spell'}" data-cast-rank="${num(meta.castRank)}" data-targets="${safeEsc((meta.targetIds || []).join(','))}">
+      <div class="pf2e-damage-application-bar pf2e-attack-damage-bar" data-actor-id="${safeEsc(meta.attackerId)}" data-item-id="${safeEsc(meta.itemId)}" data-kind="${rollTypeLower === 'attack' ? 'weapon' : 'spell'}" data-cast-rank="${num(meta.castRank)}" data-targets="${safeEsc((meta.targetIds || []).join(','))}" data-attack-index="${num(meta.attackIndex)}">
         ${evaluation.degree !== 'critSuccess' ? rollBtn(false, '💥 ' + localize('pf2e.chat.rollDamage', 'Roll Damage')) : ''}
         ${evaluation.degree !== 'success' ? rollBtn(true, '💀 ' + localize('pf2e.chat.rollCritDamage', 'Roll Critical Damage')) : ''}
       </div>
@@ -483,7 +486,7 @@ let chatClickListener = null;
 let autoApplyHooked = false;
 
 /** Applies damage (or healing) to one token: the actor for linked casts, the cast itself otherwise. */
-export async function applyToTarget(tid, { amount, damageType = 'untyped', isHeal = false, isShield = false, isCritical = false }) {
+export async function applyToTarget(tid, { amount, damageType = 'untyped', isHeal = false, isShield = false, isCritical = false, ignores = '' }) {
   const loaded = await loadHolder(tid);
   if (!loaded) return;
   const { holder } = loaded;
@@ -520,8 +523,8 @@ export async function applyToTarget(tid, { amount, damageType = 'untyped', isHea
     const items = Array.isArray(holder.items) ? holder.items : (holder.items?.contents || []);
     const shieldItem = getHeldShield(items) || items.find((i) => i.type === 'shield');
     const shieldData = shieldItem ? (shieldItem.system ?? shieldItem.data ?? {}) : {};
-    const hardness = Number(shieldData.hardness) || Number(sd.shield?.hardness) || 0;
     const own = shieldItem ? shieldHp(shieldItem) : shieldHp({ system: sd.shield });
+    const { hardness } = own;
 
     const blockRes = calculateShieldBlock({
       damage: amount,
@@ -546,6 +549,8 @@ export async function applyToTarget(tid, { amount, damageType = 'untyped', isHea
   const objectHardness = ['hazard', 'vehicle'].includes(getActorType(holder)) ? num(prepared.hardness) : 0;
   const effectiveDmg = shieldBlockOpts ? shieldBlockOpts.damageToCharacter : Math.max(0, amount - objectHardness);
   const mitigation = mitigationFromActor(prepared);
+  // A greater energy rune goes through the target's resistance
+  if (ignores) delete mitigation.resistances[ignores];
   // Creatures die at 0 HP; characters, eidolons and companions start dying
   const isNpc = !poolSd.summonerId && !poolSd.masterId && getActorType(pool.holder) !== 'character';
   const { systemData: updatedSd, report } = applyIncomingDamage(poolSd, {
@@ -585,15 +590,7 @@ export async function applyDamageFromChat(btn) {
   };
 
   const targetIds = currentTargetIds();
-  const controlled = window.Loom?.canvas?.tokens?.controlled
-    || window.Loom?.canvas?.selectedTokens
-    || window.Loom?.selectedTokens;
-  if (Array.isArray(controlled)) {
-    for (const tok of controlled) {
-      const tid = tok?.castId || tok?.actorId || tok?.id;
-      if (tid && !targetIds.includes(tid)) targetIds.push(tid);
-    }
-  }
+  for (const id of selectedTokenIds()) if (!targetIds.includes(id)) targetIds.push(id);
 
   if (targetIds.length === 0) {
     const msg = localize('pf2e.chat.noTargetSelected', 'Select at least one token on the canvas to apply damage or healing!');
@@ -626,7 +623,7 @@ export async function autoApplyDamage(roll) {
   if (amount <= 0) return;
   for (const tid of m.targetIds) {
     try {
-      await applyToTarget(tid, { amount, damageType: String(m.damageType || 'untyped').toLowerCase(), isHeal: m.isHeal || String(m.damageType || '').toLowerCase() === 'healing', isCritical: !!m.critical });
+      await applyToTarget(tid, { amount, damageType: String(m.damageType || 'untyped').toLowerCase(), isHeal: m.isHeal || String(m.damageType || '').toLowerCase() === 'healing', isCritical: !!m.critical, ignores: m.ignores });
     } catch (err) {
       console.error(`[pf2e] Failed to auto-apply damage to target ${tid}:`, err);
     }
@@ -661,7 +658,7 @@ export async function rollDamageFromCard(btn) {
     return;
   }
   if (kind === 'spell') await rollSpellDamage(actor, item, { castRank: num(castRank) || null, critical, targetIds, castKey: bar.dataset.castKey || null });
-  else await rollDamage(actor, item, { critical, targetIds });
+  else await rollDamage(actor, item, { critical, targetIds, attackIndex: num(bar.dataset.attackIndex) });
 }
 
 /**

@@ -4,6 +4,7 @@
 import { LoomHandlebarsMixin, LoomActorSheet, api } from '/_loom/sdk/index.js';
 import { loadHolder, setPathValue, resolveActorPortrait } from './utils.mjs';
 import { SKILL_ABILITIES } from './config.mjs';
+import { selectedTokenIds } from './battlefield.mjs';
 import { chooseFrom } from './eidolon.mjs';
 import { rollCheck, rollSkill } from './roll-engine.mjs';
 import { localize } from './i18n.mjs';
@@ -154,8 +155,8 @@ export class Pf2eVehicleSheet extends LoomHandlebarsMixin(LoomActorSheet) {
     const fallback = num(sd.piloting?.dc) || 15;
     const text = String(sd.piloting?.check || sd.details?.pilotingCheck || '');
     const options = [...text.matchAll(/([A-Za-z][A-Za-z' ]*?)\s*\(DC (\d+)\)/g)].map(([, name, dc]) => ({ name: name.replace(/^or /i, '').trim(), dc: Number(dc) }));
-    const token = [...(window.Loom?.canvas?.tokens?.controlled ?? [])][0];
-    const driver = token ? (await loadHolder(token.castId || token.id).catch(() => null))?.holder : null;
+    const tokenId = selectedTokenIds()[0];
+    const driver = tokenId ? (await loadHolder(tokenId).catch(() => null))?.holder : null;
     if (!driver || driver.type === 'vehicle') {
       window.Loom?.showToast?.(localize('pf2e.vehicle.selectDriver', 'Select the token of whoever is driving.'), 'warning');
       return;

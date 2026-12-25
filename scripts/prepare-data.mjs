@@ -18,12 +18,14 @@ import {
   maxHP,
   dyingThreshold,
 } from './rules.mjs';
-import { getConditionModifiers } from './conditions.mjs';
+import { CONDITION_IDS, CONDITION_METADATA, getConditionModifiers } from './conditions.mjs';
 import { createModifier, resolveModifiers } from './modifiers.mjs';
 import { getHeldShield, itemsArray, getWornArmor, itemRunes, resolveArmorStats, shieldHp } from './equipment.mjs';
 import { applyClassGrants, applyEidolonGrants, syncSpellPools, maxRank } from './progression.mjs';
 import { collectRuleElements } from './rule-elements.mjs';
 import { situationalOptions } from './checks.mjs';
+import { armorRuneEffects } from './runes.mjs';
+import { aurasOn } from './battlefield.mjs';
 import { activeBattleForm } from './battle-form.mjs';
 import { calculateActorBulk } from './actions.mjs';
 
@@ -95,7 +97,6 @@ export function prepareActor(inputSd, rawItems = [], opts = {}) {
   if (sd.summonerId) applyEidolonGrants(sd);
 
   // Extract condition modifiers and rule elements from items
-  const conditionMods = getConditionModifiers(sd.conditions);
   const initialOptions = situationalOptions(sd);
   if (sd.details?.sanctification) initialOptions.push(`self:${sd.details.sanctification}`);
   const wornArmor = getWornArmor(items);
@@ -104,6 +105,13 @@ export function prepareActor(inputSd, rawItems = [], opts = {}) {
   const runes = sd.summonerId ? sd.runes || {} : { ac: armorRunes.potency };
   sd.derived = { ...sd.derived, armorPotency: num(armorRunes.potency) };
   const ruleElements = collectRuleElements(items, initialOptions, sd);
+  // Conditions that an effect or feature gives last as long as it does; they are not written to the sheet
+  sd.derived.conditions = {};
+  for (const grant of ruleElements.grants) {
+    const slug = CONDITION_IDS[String(grant.uuid).match(/conditionitems\.Item\.(\w+)$/)?.[1]];
+    if (slug && !sd.conditions?.[slug]) sd.derived.conditions[slug] = grant.value || (CONDITION_METADATA[slug]?.valued ? 1 : true);
+  }
+  const conditionMods = getConditionModifiers({ ...sd.derived.conditions, ...sd.conditions });
   const allMods = [...conditionMods, ...ruleElements.modifiers];
   // Resilient is an item bonus to saves
   if (armorRunes.resilient) allMods.push(createModifier({ id: 'rune-resilient', slug: 'resilient', label: 'Resilient', type: 'item', value: armorRunes.resilient, selectors: ['saves'] }));
@@ -112,11 +120,17 @@ export function prepareActor(inputSd, rawItems = [], opts = {}) {
   if (shield && sd.rollOptions?.['self:shield:raised'] && shieldHp(shield).value > shieldHp(shield).brokenThreshold) {
     allMods.push(createModifier({ id: 'raised-shield', slug: 'raised-shield', label: shield.name, type: 'circumstance', value: num((shield.system ?? shield.data)?.acBonus), selectors: ['ac'] }));
   }
+  const armorProperty = armorRuneEffects(armorRunes.property || []);
+  if (armorProperty.skills.stealth) allMods.push(createModifier({ id: 'rune-shadow', slug: 'shadow', label: 'Shadow', type: 'item', value: armorProperty.skills.stealth, selectors: ['stealth'] }));
+  if (armorProperty.skills.slick && ['action:escape', 'action:squeeze'].some((o) => initialOptions.includes(o))) {
+    allMods.push(createModifier({ id: 'rune-slick', slug: 'slick', label: 'Slick', type: 'item', value: armorProperty.skills.slick, selectors: ['acrobatics'] }));
+  }
   if (!isNpc) applyRuleRanks(sd, ruleElements.ranks, wornArmor);
 
   sd.derived.flags = ruleElements.flags;
   sd.derived.resistances = ruleElements.resistances;
   sd.derived.weaknesses = ruleElements.weaknesses;
+  for (const [type, value] of Object.entries(armorProperty.resistances)) sd.derived.resistances[type] = Math.max(sd.derived.resistances[type] ?? 0, value);
   sd.derived.immunities = [...new Set([...Object.keys(listedValues(sd.attributes?.immunities)), ...ruleElements.immunities])];
   for (const [key, target] of [['resistances', sd.derived.resistances], ['weaknesses', sd.derived.weaknesses]]) {
     for (const [type, value] of Object.entries(listedValues(sd.attributes?.[key]))) target[type] = Math.max(target[type] ?? 0, value);
@@ -514,7 +528,8 @@ export function prepareActorRow(row) {
   if (cloneRow.type !== 'character' && cloneRow.type !== 'npc') return cloneRow;
   if (!sd.abilities) return cloneRow;
   // Effects put on an unlinked token are kept in its own data
-  if (Array.isArray(sd.tokenEffects) && sd.tokenEffects.length) cloneRow.items = [...itemsArray(cloneRow.items), ...sd.tokenEffects];
+  const extra = [...(Array.isArray(sd.tokenEffects) ? sd.tokenEffects : []), ...(cloneRow.withoutAuras ? [] : aurasOn(cloneRow.id))];
+  if (extra.length) cloneRow.items = [...itemsArray(cloneRow.items), ...extra.filter((e) => !itemsArray(cloneRow.items).some((i) => i.name === e.name))];
   cloneRow.systemData = prepareActor(sd, cloneRow.items || [], { inPlace: true, type: cloneRow.type });
   return cloneRow;
 }

@@ -9,11 +9,11 @@ function num(v) {
 }
 
 /**
- * @param {{ title: string, parts?: { label: string, value: number }[], dc?: number|null, substitutes?: { label: string, value: number }[] }} opts
+ * @param {{ title: string, parts?: { label: string, value: number }[], dc?: number|null, substitutes?: { label: string, value: number }[], extras?: { label: string, value: number, checked?: boolean }[] }} opts
  * `substitutes` are fixed results the player may take instead of the d20 (Assurance): the picked index comes back.
  * @returns {Promise<{ rollType: 'normal'|'fortune'|'misfortune', situational: number, dc: number|null, rollMode: string } | null>}
  */
-export function showRollDialog({ title, parts = [], dc = null, substitutes = [] }) {
+export function showRollDialog({ title, parts = [], dc = null, substitutes = [], extras = [] }) {
   const container = document.createElement('div');
   container.className = 'pf2e-roll-dialog';
 
@@ -64,11 +64,22 @@ export function showRollDialog({ title, parts = [], dc = null, substitutes = [] 
     container.append(substituteSelect);
   }
 
+  // Bonuses that depend on what happened before (sweep, backswing): one tick each
+  const ticks = extras.map(({ label, value, checked }) => {
+    const row = document.createElement('label');
+    const box = document.createElement('input');
+    box.type = 'checkbox';
+    box.checked = !!checked;
+    row.append(box, ` ${label} ${value >= 0 ? '+' : ''}${value}`);
+    container.append(row);
+    return { box, value };
+  });
+
   const situationalInput = container.querySelector('.pf2e-roll-dialog-situational');
   const dcInput = container.querySelector('.pf2e-roll-dialog-dc');
   const modeSelect = container.querySelector('.pf2e-roll-dialog-mode');
 
-  const getSituational = () => num(situationalInput?.value);
+  const getSituational = () => num(situationalInput?.value) + ticks.reduce((sum, t) => sum + (t.box.checked ? t.value : 0), 0);
   const getDC = () => {
     const v = dcInput?.value?.trim();
     return v !== '' && Number.isFinite(Number(v)) ? Number(v) : null;

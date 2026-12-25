@@ -1,8 +1,9 @@
 import { SKILL_ABILITIES, SAVE_KEYS } from './config.mjs';
 import { multipleAttackPenalty, proficiencyBonus } from './rules.mjs';
 import { getSetting } from './settings.mjs';
-import { resolveModifiers } from './modifiers.mjs';
-import { buildStrike, buildDamage, isWeaponRanged, itemData, kebab, strikeOptions, strikeRank } from './checks.mjs';
+import { createModifier, resolveModifiers } from './modifiers.mjs';
+import { buildStrike, buildDamage, isWeaponRanged, itemData, kebab, strikeOptions, strikeRank, strikeRuneEffects, weaponModes } from './checks.mjs';
+import { distanceTo, rangePenalty } from './battlefield.mjs';
 import { reloadState } from './reload.mjs';
 import { prepareActorRow } from './prepare-data.mjs';
 import { localize } from './i18n.mjs';
@@ -55,7 +56,7 @@ async function targetOptions(targetIds) {
   ];
 }
 
-async function baseRoll({ label, modifier = 0, actor = null, dc = null, rollType = '', parts = null, extraMeta = {} }) {
+async function baseRoll({ label, modifier = 0, actor = null, dc = null, rollType = '', parts = null, extraMeta = {}, extras = [] }) {
   let initialDC = dc;
   if (rollType === 'attack' || rollType === 'spellAttack') {
     // Kept on the card so the damage roll reaches the same tokens; with no target nothing is set and the roll goes out as usual.
@@ -93,7 +94,7 @@ async function baseRoll({ label, modifier = 0, actor = null, dc = null, rollType
   const matchedNotes = collected ? collected.notes.filter(matchesSelector) : [];
   const substitutes = collected ? collected.substituteRolls.filter(matchesSelector) : [];
 
-  const choice = await showRollDialog({ title: label, parts: dialogParts, dc: initialDC, substitutes: substitutes.filter((s) => !s.required) });
+  const choice = await showRollDialog({ title: label, parts: dialogParts, dc: initialDC, extras, substitutes: substitutes.filter((s) => !s.required) });
   if (!choice) return null;
   const sub = substitutes.find((s) => s.required) || substitutes.filter((s) => !s.required)[choice.substitute ?? -1] || null;
   // Assurance counts the proficiency bonus alone
@@ -118,7 +119,7 @@ async function baseRoll({ label, modifier = 0, actor = null, dc = null, rollType
   if (choice.situational) meta.situational = choice.situational;
   if (rollTwice.length) meta.rollTwice = rollTwice.map(({ keep, source }) => ({ keep, source }));
   if (sub) meta.substituted = sub.label;
-  if (matchedNotes.length) meta.notes = matchedNotes.map(({ text, outcome, source }) => ({ text, outcome, source }));
+  if (matchedNotes.length) meta.notes = [...(meta.notes || []), ...matchedNotes.map(({ text, outcome, source }) => ({ text, outcome, source }))];
 
   // Degree adjustments travel with the roll; the chat card applies them. Initiative has no degree.
   if (items.length && rollType !== 'initiative') {
@@ -224,6 +225,9 @@ function parseRangeFt(item) {
   return Number.isFinite(val) && val > 0 ? val : undefined;
 }
 
+// Last target each actor attacked, for the sweep trait
+const sweptBy = new Map();
+
 /** The move a 3D token makes for a Strike (the Loom's `meta.motion`). */
 export function strikeMotion(weapon) {
   const traits = (weapon.traits || []).map(String);
@@ -237,14 +241,40 @@ export function strikeMotion(weapon) {
 /** Weapon attack: uses the single buildStrike pipeline. */
 export async function rollAttack(actor, item, attackIndex = 0, { free = false } = {}) {
   if (!actor || !item) return null;
+  const targetId = currentTargetIds()[0];
   const reload = reloadState(item, actorData(actor));
   if (reload && reload.loaded < 1) {
     window.Loom?.showToast?.(localize('pf2e.reload.empty', 'No round loaded: reload first.'), 'warning');
     return null;
   }
   const prepActor = getPreparedActor(actor, await targetOptions(currentTargetIds()));
-  const strike = buildStrike(prepActor, item, { attackIndex });
-  const range = parseRangeFt(item);
+  const mode = actorData(actor).weaponModes?.[item.id] || {};
+  const traits = (itemData(item).traits || []).map(String);
+  const thrownRange = weaponModes(itemData(item)).thrown;
+  const range = (mode.thrown && thrownRange) || parseRangeFt(item);
+  const ranged = Boolean(mode.thrown && thrownRange) || isWeaponRanged(itemData(item));
+  // Past the first range increment, and a volley weapon too close, the attack is worse
+  const feet = ranged && targetId ? distanceTo(actor.id, targetId) : null;
+  const { penalty, outOfRange } = rangePenalty(feet, range);
+  if (outOfRange) {
+    window.Loom?.showToast?.(localize('pf2e.combat.outOfRange', 'The target is too far: {feet} feet.', { feet }), 'warning');
+    return null;
+  }
+  const volley = ranged ? Number(traits.find((t) => t.startsWith('volley-'))?.slice(7)) || 0 : 0;
+  const distanceMods = [
+    ...(penalty ? [createModifier({ id: 'range-increment', slug: 'range-increment', label: `${localize('pf2e.combat.range', 'Range')} (${feet} ft)`, type: 'untyped', value: penalty, selectors: ['attack'] })] : []),
+    ...(volley && feet !== null && feet <= volley ? [createModifier({ id: 'volley', slug: 'volley', label: `Volley ${volley}`, type: 'untyped', value: -2, selectors: ['attack'] })] : []),
+  ];
+  const strike = buildStrike(prepActor, item, { attackIndex, extraModifiers: distanceMods });
+  // Sweep helps against a target not attacked yet this turn; backswing after a miss, which only the table knows
+  const extras = [
+    ...(traits.includes('sweep') ? [{ label: localize('pf2e.combat.sweep', 'Sweep: another target this turn'), value: 1, checked: num(attackIndex) > 0 && sweptBy.has(actor.id) && sweptBy.get(actor.id) !== targetId }] : []),
+    ...(traits.includes('backswing') && num(attackIndex) > 0 ? [{ label: localize('pf2e.combat.backswing', 'Backswing: the last Strike with it missed'), value: 1 }] : []),
+  ];
+  const runes = getActorType(actor) === 'npc' ? [] : strikeRuneEffects(prepActor, item);
+  const known = actorData(prepActor).derived?.rollOptions || [];
+  const runeNotes = runes.filter((r) => r.note && (!r.noteFor || known.includes(r.noteFor)))
+    .map((r) => ({ text: localize(`pf2e.runes.${r.note}`, r.name), outcome: ['critSuccess'], source: r.name }));
   // Critical specialization of the weapon's group, matched on the weapon's own strike options
   const weapon = itemData(item);
   const weaponOptions = [...(actorData(prepActor).derived?.rollOptions || []), ...strikeOptions(item, weapon, isWeaponRanged(weapon), strikeRank(prepActor, item, weapon, isWeaponRanged(weapon)))];
@@ -262,10 +292,13 @@ export async function rollAttack(actor, item, attackIndex = 0, { free = false } 
     actor: prepActor,
     rollType: 'attack',
     parts,
+    extras,
     extraMeta: {
       rollType: 'attack',
       attackerId: actor.id,
-      motion: strikeMotion(weapon),
+      motion: mode.thrown && thrownRange ? 'thrown' : mode.twoHands ? 'melee2h' : strikeMotion(weapon),
+      ...(runes.some((r) => r.keen) ? { keen: true } : {}),
+      ...(runeNotes.length ? { notes: runeNotes } : {}),
       attackIndex: num(attackIndex),
       map: strike.map,
       itemId: item.id,
@@ -275,6 +308,7 @@ export async function rollAttack(actor, item, attackIndex = 0, { free = false } 
       ...(critText ? { critSpec: critText } : {}),
     },
   });
+  if (rolled && targetId) sweptBy.set(actor.id, targetId);
   // An ability that makes its Strikes has already paid for them
   if (rolled && !free) await spendActions(actor, '1');
   // A roll fires one loaded round; NPC weapons stay loaded
@@ -286,10 +320,10 @@ export async function rollAttack(actor, item, attackIndex = 0, { free = false } 
 }
 
 /** Weapon damage: uses the single buildDamage pipeline. */
-export async function rollDamage(actor, item, { critical = false, targetIds = currentTargetIds() } = {}) {
+export async function rollDamage(actor, item, { critical = false, targetIds = currentTargetIds(), attackIndex = 0 } = {}) {
   if (!actor || !item) return null;
   const prepActor = getPreparedActor(actor, await targetOptions(targetIds));
-  const dmg = buildDamage(prepActor, item, { critical });
+  const dmg = buildDamage(prepActor, item, { critical, attackIndex });
   if (!dmg) {
     window.Loom?.showToast?.(`No damage formula configured for ${item.name || 'this weapon'}.`, 'info');
     return null;
@@ -308,6 +342,7 @@ export async function rollDamage(actor, item, { critical = false, targetIds = cu
         rollType: 'damage',
         damageType: part.type,
         critical: !!critical,
+        ...(part.ignores ? { ignores: part.ignores } : {}),
         // The Strike already moved the 3D token: only the first damage roll names the item
         motion: 'none',
         ...(i ? {} : { itemId: item.id, breakdown: dmg.breakdown, ...(persistent.length ? { notes: persistent } : {}) }),

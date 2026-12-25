@@ -584,6 +584,7 @@
       "selectSheetPrompt": "Abra ou selecione uma ficha de personagem para adicionar este item.",
       "searchLoadedHint": "Nome: busca em todas as entradas. Descrição e traços: apenas entradas já carregadas."
     },
+    "runes": {"frost":"Runa gélida: o alvo fica lento 1 até o fim do seu próximo turno, a menos que passe em Fortitude CD 24.","frostGreater":"Runa gélida maior: o alvo fica lento 1 até o fim do seu próximo turno, a menos que passe em Fortitude CD 34.","shock":"Runa de choque: até duas outras criaturas a até 3 m do alvo sofrem o mesmo dano elétrico.","shockGreater":"Runa de choque maior: até duas outras criaturas a até 3 m do alvo sofrem o mesmo dano elétrico.","thundering":"Runa trovejante: Fortitude CD 24 ou o alvo fica surdo por 1 minuto (1 hora em falha crítica).","thunderingGreater":"Runa trovejante maior: Fortitude CD 34 ou o alvo fica surdo permanentemente.","corrosive":"Runa corrosiva: a armadura ou o escudo erguido do alvo sofre 3d6 de dano ácido.","corrosiveGreater":"Runa corrosiva maior: a armadura ou o escudo erguido do alvo sofre 6d6 de dano ácido.","brilliant":"Runa brilhante: Fortitude CD 29 ou o alvo fica cego por 1 rodada.","brilliantGreater":"Runa brilhante maior: Fortitude CD 41 ou o alvo fica cego por 1 rodada.","impactful":"Runa impactante: você pode exigir Fortitude CD 27 ou empurrar o alvo 1,5 m.","impactfulGreater":"Runa impactante maior: você pode exigir Fortitude CD 37 ou empurrar o alvo 3 m.","vitalizing":"Runa vitalizante: o morto-vivo fica enfraquecido 1 até o fim do seu próximo turno.","vitalizingGreater":"Runa vitalizante maior: o morto-vivo fica enfraquecido 1 e estupefato 1 enquanto tiver o dano persistente.","giantkilling":"Runa mata-gigantes: o gigante fica enfraquecido 1 até o fim do seu próximo turno.","giantkillingGreater":"Runa mata-gigantes maior: o gigante faz Fortitude CD 34 (veja a runa).","fearsome":"Runa temível: o alvo fica amedrontado 1.","fearsomeGreater":"Runa temível maior: o alvo fica amedrontado 2.","crushing":"Runa esmagadora: o alvo fica desajeitado 1 e enfraquecido 1 até o fim do seu próximo turno.","crushingGreater":"Runa esmagadora maior: o alvo fica desajeitado 2 e enfraquecido 2 até o fim do seu próximo turno."},
     "coins": {"title":"Moedas","pp":"PL","gp":"PO","sp":"PP","cp":"PC"},
     "tile": {"passive":"Passiva","pick":"Abrir a fechadura (Ladinagem)","force":"Forçar (Atletismo)"},
     "party": {
@@ -675,6 +676,12 @@
       "hardness": "Dureza"
     },
     "combat": {
+      "outOfRange": "O alvo está longe demais: {feet} pés.",
+      "range": "Alcance",
+      "sweep": "Varredura: outro alvo neste turno",
+      "backswing": "Contragolpe: o último Golpe com ela errou",
+      "twoHands": "2 mãos",
+      "thrown": "Arremesso",
       "initiativeTitle": "Iniciativa",
       "turnTitle": "Turno",
       "actionOne": "ação",

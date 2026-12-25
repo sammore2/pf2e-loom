@@ -10,6 +10,7 @@ import { evaluatePredicate } from './predicate.mjs';
 import { maxRank, RANK_ORDER } from './progression.mjs';
 import { itemsArray, readValue } from './utils.mjs';
 import { isEquipped, itemRunes } from './equipment.mjs';
+import { weaponRune } from './runes.mjs';
 import { alterTraits, derivedRollOptions } from './item-alterations.mjs';
 
 function num(v) {
@@ -87,7 +88,29 @@ const itemSelectors = (item, suffixes) => (item?.id ? suffixes.map((s) => `${Str
  * Weapon data with the traits altered by item rule elements (ItemAlteration, AdjustStrike).
  * Agile and finesse follow the altered traits; the weapon's own data is not changed.
  */
-function alteredWeapon(actor, sd, item, idata, { thrown = false, isRanged = false } = {}) {
+/** Ways to use a weapon that its traits offer: { twoHands: die, versatile: damage types, thrown: range }. */
+export function weaponModes(idata) {
+  const traits = (idata?.traits || []).map(String);
+  const after = (name) => traits.filter((t) => t.startsWith(`${name}-`)).map((t) => t.slice(name.length + 1));
+  const types = { b: 'bludgeoning', p: 'piercing', s: 'slashing' };
+  return { twoHands: after('two-hand')[0] || '', fatalAim: after('fatal-aim')[0] || '', versatile: after('versatile').map((t) => types[t] || t), thrown: Number(after('thrown')[0]) || 0 };
+}
+
+/** The weapon as the player is using it (chosen on the sheet, kept in `weaponModes`). */
+function inMode(sd, item, idata) {
+  const mode = sd?.weaponModes?.[item?.id];
+  if (!mode) return idata;
+  const can = weaponModes(idata);
+  const out = { ...idata, traits: [...(idata.traits || [])] };
+  if (mode.twoHands && can.twoHands) out.damage = String(out.damage || '').replace(/d\d+/, can.twoHands);
+  if (mode.twoHands && can.fatalAim) out.traits.push(`fatal-${can.fatalAim}`);
+  if (can.versatile.includes(mode.versatile)) out.damageType = mode.versatile;
+  if (mode.thrown && can.thrown) Object.assign(out, { isRanged: true, range: can.thrown });
+  return out;
+}
+
+function alteredWeapon(actor, sd, item, rawData, { thrown = false, isRanged = false } = {}) {
+  const idata = inMode(sd, item, rawData);
   const traits = Array.isArray(idata.traits) ? [...idata.traits] : [];
   if (idata.agile && !traits.includes('agile')) traits.push('agile');
   if (idata.finesse && !traits.includes('finesse')) traits.push('finesse');
@@ -316,18 +339,18 @@ export function buildStrike(actor, item, { attackIndex = 0, withoutLevelOverride
   });
 }
 
-// Property runes that add dice to every hit: [dice, type]
-const RUNE_DICE = {
-  flaming: ['1d6', 'fire'], frost: ['1d6', 'cold'], shock: ['1d6', 'electricity'], thundering: ['1d6', 'sonic'], corrosive: ['1d6', 'acid'],
-  brilliant: ['1d4', 'fire'], decaying: ['1d4', 'void'], wounding: ['1d6', 'bleed', true], ashen: ['1d4', 'fire', true],
-};
+/** The property runes a Strike with this weapon has. */
+export function strikeRuneEffects(actor, item) {
+  return strikeRunes(actor, item, itemData(item)).property.map(weaponRune).filter(Boolean);
+}
+
 const DIE_STEPS = [4, 6, 8, 10, 12];
 
 /**
  * Builds damage formula and metadata for a weapon item. `extra` lists damage of other types, rolled apart so that
  * resistances and weaknesses reach each type, and `persistent` what the target keeps burning or bleeding with.
  */
-export function buildDamage(actor, item, { critical = false, thrown = false, isRanged = false } = {}) {
+export function buildDamage(actor, item, { critical = false, thrown = false, isRanged = false, attackIndex = 0 } = {}) {
   const sd = actorData(actor);
   const idata = alteredWeapon(actor, sd, item, itemData(item), { thrown, isRanged });
   let dmgFormula = String(idata.damage || '').trim();
@@ -380,9 +403,16 @@ export function buildDamage(actor, item, { critical = false, thrown = false, isR
     else if (type && type !== 'precision' && baseType && type !== baseType) typedDice.push({ formula: dice, type });
     else extraNormalDice.push(dice);
   };
-  for (const name of runes?.property || []) {
-    const rune = RUNE_DICE[name.replace(/^greater|greater$/, '')];
-    if (rune) addDice(...rune);
+  const known = new Set([...options, ...derivedRollOptions(sd)]);
+  const ignores = new Set();
+  let splashDice = false;
+  for (const rune of (runes?.property || []).map(weaponRune)) {
+    if (!rune) continue;
+    for (const [dice, type, needs] of rune.dice || []) if (!needs || known.has(needs)) addDice(dice, type);
+    for (const [dice, type, needs] of rune.persistent || []) if (!needs || known.has(needs)) addDice(dice, type, true);
+    if (critical && rune.critPersistent) addDice(...rune.critPersistent, true);
+    if (rune.ignores) ignores.add(rune.ignores);
+    if (rune.splashDice) splashDice = true;
   }
 
   for (const dd of rules.damageDice || []) {
@@ -458,7 +488,14 @@ export function buildDamage(actor, item, { critical = false, thrown = false, isR
     typedDice.push({ formula: String(m.value), type: m.damageType });
     typedBonus += m.value;
   }
-  const flat = resolved.total - typedBonus + num(idata.damageBonus) + num(readValue(idata.bonusDamage));
+  // Forceful: the second attack of the turn hits harder, the third twice as much. Backstabber: precision damage to an off-guard target.
+  let traitBonus = 0;
+  if (!isNpcDirect) {
+    const dice = Number(dmgFormula.match(/^(\d+)d/)?.[1]) || 1;
+    if (idata.traits?.includes('forceful')) traitBonus += dice * Math.min(2, Math.max(0, attackIndex));
+    if (idata.traits?.includes('backstabber') && known.has('target:condition:off-guard')) traitBonus += (runes?.potency ?? 0) >= 3 ? 2 : 1;
+  }
+  const flat = resolved.total + traitBonus - typedBonus + num(idata.damageBonus) + num(readValue(idata.bonusDamage));
   if (flat !== 0) {
     formula = `${formula} ${flat >= 0 ? '+' : '-'} ${Math.abs(flat)}`;
   }
@@ -471,12 +508,13 @@ export function buildDamage(actor, item, { critical = false, thrown = false, isR
   }
 
   // Splash is never doubled
-  const splash = isNpcDirect ? 0 : num(readValue(idata.splashDamage));
+  const diceCount = Number(dmgFormula.match(/^(\d+)d/)?.[1]) || 1;
+  const splash = isNpcDirect ? 0 : num(readValue(idata.splashDamage)) + (splashDice ? diceCount : 0);
   if (splash > 0) formula = `${formula} + ${splash}`;
 
   const extra = [...new Set(typedDice.map((d) => d.type))].map((type) => {
     const dice = typedDice.filter((d) => d.type === type).map((d) => d.formula).join(' + ');
-    return { type, formula: critical ? `2 * (${dice})` : dice };
+    return { type, formula: critical ? `2 * (${dice})` : dice, ...(ignores.has(type) ? { ignores: type } : {}) };
   });
 
   return {

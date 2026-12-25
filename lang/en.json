@@ -584,6 +584,7 @@
       "selectSheetPrompt": "Open or select a character sheet to add this item.",
       "searchLoadedHint": "Name: searches all entries. Description and traits: cached entries only."
     },
+    "runes": {"frost":"Frost rune: the target is slowed 1 until the end of your next turn unless it succeeds at a DC 24 Fortitude save.","frostGreater":"Greater frost rune: the target is slowed 1 until the end of your next turn unless it succeeds at a DC 34 Fortitude save.","shock":"Shock rune: up to two other creatures within 10 feet of the target take the same electricity damage.","shockGreater":"Greater shock rune: up to two other creatures within 10 feet of the target take the same electricity damage.","thundering":"Thundering rune: DC 24 Fortitude save or the target is deafened for 1 minute (1 hour on a critical failure).","thunderingGreater":"Greater thundering rune: DC 34 Fortitude save or the target is deafened permanently.","corrosive":"Corrosive rune: the target's armor or raised shield takes 3d6 acid damage.","corrosiveGreater":"Greater corrosive rune: the target's armor or raised shield takes 6d6 acid damage.","brilliant":"Brilliant rune: DC 29 Fortitude save or the target is blinded for 1 round.","brilliantGreater":"Greater brilliant rune: DC 41 Fortitude save or the target is blinded for 1 round.","impactful":"Impactful rune: you can force a DC 27 Fortitude save or push the target 5 feet.","impactfulGreater":"Greater impactful rune: you can force a DC 37 Fortitude save or push the target 10 feet.","vitalizing":"Vitalizing rune: the undead is enfeebled 1 until the end of your next turn.","vitalizingGreater":"Greater vitalizing rune: the undead is enfeebled 1 and stupefied 1 while it has the persistent damage.","giantkilling":"Giant-killing rune: the giant is enfeebled 1 until the end of your next turn.","giantkillingGreater":"Greater giant-killing rune: the giant attempts a DC 34 Fortitude save (see the rune).","fearsome":"Fearsome rune: the target becomes frightened 1.","fearsomeGreater":"Greater fearsome rune: the target becomes frightened 2.","crushing":"Crushing rune: the target is clumsy 1 and enfeebled 1 until the end of your next turn.","crushingGreater":"Greater crushing rune: the target is clumsy 2 and enfeebled 2 until the end of your next turn."},
     "coins": {"title":"Coins","pp":"PP","gp":"GP","sp":"SP","cp":"CP"},
     "tile": {"passive":"Passive","pick":"Pick the lock (Thievery)","force":"Force open (Athletics)"},
     "party": {
@@ -675,6 +676,12 @@
       "hardness": "Hardness"
     },
     "combat": {
+      "outOfRange": "The target is too far: {feet} feet.",
+      "range": "Range",
+      "sweep": "Sweep: another target this turn",
+      "backswing": "Backswing: the last Strike with it missed",
+      "twoHands": "2 hands",
+      "thrown": "Thrown",
       "initiativeTitle": "Initiative",
       "turnTitle": "Turn",
       "actionOne": "action",

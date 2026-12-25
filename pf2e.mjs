@@ -28,6 +28,7 @@ import { castSpell, useItemAction } from './scripts/item-actions.mjs';
 import { rollAttack } from './scripts/roll-engine.mjs';
 import { registerCombatInitiative } from './scripts/combat-initiative.mjs';
 import { initI18n, localize } from './scripts/i18n.mjs';
+import { registerAuras } from './scripts/battlefield.mjs';
 import { registerTileSupport, tileTests } from './scripts/tile-support.mjs';
 import { registerItemTooltips } from './scripts/item-tooltips.mjs';
 import { turnStartHealing, turnStartExpiredItems } from './scripts/turn-start.mjs';
@@ -42,6 +43,7 @@ registerSettings();
 registerCombatInitiative();
 registerItemTooltips();
 registerTileSupport();
+registerAuras();
 
 SystemRegistry.register(defineSystem({
   id: SYSTEM_ID,

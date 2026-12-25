@@ -847,6 +847,9 @@
               {{else}}
               <button type="button" class="tat-strike-name" data-action="item-open" data-id="{{id}}">{{name}}</button>
               {{/if}}
+              {{#each modes}}
+              <button type="button" class="tat-pill-btn pf2e-toggle-btn{{#if active}} is-active{{/if}}" data-action="weapon-mode" data-id="{{id}}" data-mode="{{mode}}" data-value="{{value}}">{{label}}</button>
+              {{/each}}
             </div>
             <div class="tat-strike-traits">
               {{#each traits}}<span class="tat-tag">{{this}}</span>{{/each}}

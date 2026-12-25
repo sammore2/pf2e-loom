@@ -12,7 +12,7 @@ import { getDefaultData } from './schema.mjs';
 import { getHeldShield, getWornArmor, resolveArmorStats, shieldHp } from './equipment.mjs';
 import { prepareActorRow, withPreparedHp } from './prepare-data.mjs';
 import { proficiencyBonus, multipleAttackPenalty } from './rules.mjs';
-import { buildDamage, buildStrike, itemData } from './checks.mjs';
+import { buildDamage, buildStrike, itemData, weaponModes } from './checks.mjs';
 import {
   rollCheck,
   rollSkill,
@@ -566,7 +566,19 @@ export class Pf2eCharacterSheet extends LoomHandlebarsMixin(LoomActorSheet) {
       traits,
       agile: strike0.traits.includes('agile'),
       reload: reloadState(item, preparedDoc.systemData),
+      modes: this._weaponModeButtons(item, idata),
     };
+  }
+
+  /** Buttons for the ways a weapon can be used: two hands, another damage type, thrown. */
+  _weaponModeButtons(item, idata) {
+    const can = weaponModes(idata);
+    const mode = this.document?.systemData?.weaponModes?.[item.id] || {};
+    return [
+      ...(can.twoHands || can.fatalAim ? [{ mode: 'twoHands', value: 'true', label: `${localize('pf2e.combat.twoHands', '2 hands')} ${can.twoHands}`, active: !!mode.twoHands }] : []),
+      ...can.versatile.map((type) => ({ mode: 'versatile', value: type, label: localize(`pf2e.damageTypes.${type}`, type), active: mode.versatile === type })),
+      ...(can.thrown ? [{ mode: 'thrown', value: 'true', label: `${localize('pf2e.combat.thrown', 'Thrown')} ${can.thrown} ft`, active: !!mode.thrown }] : []),
+    ].map((b) => ({ ...b, id: item.id }));
   }
 
   async _prepareContext() {
@@ -1845,6 +1857,15 @@ export class Pf2eCharacterSheet extends LoomHandlebarsMixin(LoomActorSheet) {
     }
     if (action === 'roll-crafting') {
       void rollSkill(this.document, 'crafting');
+      return;
+    }
+    if (action === 'weapon-mode') {
+      const { mode, value } = target?.dataset || {};
+      if (!id || !['twoHands', 'versatile', 'thrown'].includes(mode)) return;
+      const now = this.document?.systemData?.weaponModes?.[id]?.[mode];
+      const next = mode === 'versatile' ? (now === value ? '' : value) : !now;
+      await api.put(`${this.apiRoute}/${this.document.id}`, { systemData: { weaponModes: { [id]: { [mode]: next } } } });
+      await this._reloadDocument();
       return;
     }
     if (action === 'roll-attack') {

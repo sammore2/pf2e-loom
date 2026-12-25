@@ -444,6 +444,7 @@ export function collectRuleElements(rawItems = [], initialRollOptions = [], acto
           grants.push({
             uuid: rule.uuid || rule.id,
             source: item.name || 'GrantItem',
+            value: Number([rule.alterations].flat().find((a) => a?.property === 'badge-value')?.value) || null,
             predicate: rule.predicate,
           });
         }
@@ -569,7 +570,8 @@ export function collectRuleElements(rawItems = [], initialRollOptions = [], acto
           slug: rule.slug || item.name || 'aura',
           label: item.name || 'Aura',
           radius,
-          effects: Array.isArray(rule.effects) ? rule.effects.map((e) => e?.uuid).filter(Boolean) : [],
+          effects: (Array.isArray(rule.effects) ? rule.effects : []).filter((e) => e?.uuid && (!e.events?.length || e.events.includes('enter')))
+            .map((e) => ({ uuid: e.uuid, affects: e.affects || 'all', includesSelf: e.includesSelf })),
         });
         break;
       }

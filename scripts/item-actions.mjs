@@ -43,7 +43,7 @@ const ACT_CHECKS = {
   'command-an-animal': ['nature', 'will'],
 };
 
-const PACK_FILES = { actionspf2e: 'actions', 'spells-srd': 'spells', 'feats-srd': 'feats', classfeatures: 'class-features' };
+const PACK_FILES = { actionspf2e: 'actions', 'equipment-srd': 'equipment', ancestryfeatures: 'ancestry-features', 'spells-srd': 'spells', 'feats-srd': 'feats', classfeatures: 'class-features' };
 
 export function actionGlyph(cost, fallback = '◆') {
   const str = String(cost ?? '').trim().toLowerCase();
@@ -318,6 +318,8 @@ export async function resolveItemChoices(actor, entry) {
 export async function applyCompendiumGrants(actorId, grantUuids, depth = 0) {
   if (depth >= 3 || !Array.isArray(grantUuids) || !grantUuids.length) return;
   for (const uuid of grantUuids) {
+    // Conditions come from the item while it is there (see prepareActor)
+    if (uuid.includes('.conditionitems.')) continue;
     await addCompendiumItem(actorId, uuid, depth + 1);
   }
 }
